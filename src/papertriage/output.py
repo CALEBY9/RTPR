@@ -2,21 +2,24 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import date
+from datetime import UTC, date
 from pathlib import Path
 from uuid import uuid4
 
 from pydantic import ValidationError
 
-from .engine import Engine, exact
+from .engine import Engine, admitted_tier, eligible_methods, exact
 from .models import digest
-from .schema import Anchor, QuoteCheck, Report
+from .schema import Anchor, QuoteCheck, Report, Tier
 from .source import Source
+from .verify import VERIFICATION_POLICY
 
 
 STATUS = {
     "exact_on_page": "指定页精确命中",
+    "exact_outside_context": "指定页精确命中，超出该模型阶段收到的文本",
     "exact_elsewhere": "指定页未命中，其他页精确命中",
+    "fragment_on_page": "指定页含相同片段，但引文截断了词或数值",
     "similar_on_page": "指定页仅有相似文本",
     "not_found": "未命中",
     "invalid_page": "页码超出范围",
@@ -118,8 +121,11 @@ def all_checks(report: Report) -> list[QuoteCheck]:
     return ([report.screen_check] if report.screen_check else []) + list(report.checks.values())
 
 
-def is_reusable(report: Report) -> bool:
-    return report.tier is not None and all(exact(check) for check in all_checks(report))
+def current_tier(report: Report, anchor: Anchor) -> Tier | None:
+    if report.verification_policy != VERIFICATION_POLICY:
+        return None
+    tier = admitted_tier(anchor, report.screen, report.screen_check, report.audit, report.checks)
+    return tier if report.tier == tier else None
 
 
 def save_result(root: Path, engine: Engine, source: Source, refresh: bool) -> tuple[Report, Path, bool]:
@@ -135,7 +141,11 @@ def save_result(root: Path, engine: Engine, source: Source, refresh: bool) -> tu
                 or report.cache_fingerprint != engine.fingerprint
             ):
                 continue
-            if is_reusable(report) and path.with_suffix(".md").is_file():
+            if (
+                current_tier(report, engine.anchor)
+                and all(exact(check) for check in all_checks(report))
+                and path.with_suffix(".md").is_file()
+            ):
                 return report, path.with_suffix(".md"), True
             # A newer pending rerun supersedes an earlier result for this configuration.
             break
@@ -154,7 +164,6 @@ def save_result(root: Path, engine: Engine, source: Source, refresh: bool) -> tu
 def digest_markdown(root: Path, anchor: Anchor, since: date | None) -> str:
     folder = root / "reports" / f"project-{anchor.project_id}"
     anchor_digest = digest(anchor.model_dump_json())
-    gap_ids = {gap.id for gap in anchor.top_vulnerabilities}
     latest: dict[str, tuple[Report, Path]] = {}
     invalid_reports = 0
     for path in folder.glob("*.json"):
@@ -164,13 +173,18 @@ def digest_markdown(root: Path, anchor: Anchor, since: date | None) -> str:
             continue
         if report.anchor_digest != anchor_digest or report.project_id != anchor.project_id:
             continue
-        if since and report.created_at.date() < since:
+        if since and report.created_at.astimezone(UTC).date() < since:
             continue
         previous = latest.get(report.source_sha256)
         if previous is None or report.created_at > previous[0].created_at:
             latest[report.source_sha256] = (report, path)
 
-    counts = Counter(report.tier or "pending" for report, _ in latest.values())
+    entries = [
+        (report, path, current_tier(report, anchor))
+        for report, path in sorted(latest.values(), key=lambda entry: entry[0].created_at, reverse=True)
+    ]
+    counts = Counter(tier or "pending" for _, _, tier in entries)
+    legacy_reports = sum(report.verification_policy != VERIFICATION_POLICY for report, _, _ in entries)
     lines = [
         f"# {anchor.project_id} · 分诊汇总", "",
         "候选动作待人工复核。页级精确命中只确认引文文本。",
@@ -178,20 +192,17 @@ def digest_markdown(root: Path, anchor: Anchor, since: date | None) -> str:
         "", " · ".join(f"{tier} {counts[tier]}" for tier in ("A", "B", "C", "D", "pending")),
     ]
     if invalid_reports:
-        lines += ["", f"另有 {invalid_reports} 份无法读取的 JSON 报告。"]
-    for report, path in sorted(latest.values(), key=lambda entry: entry[0].created_at, reverse=True):
+        lines += ["", f"另有 {invalid_reports} 份无法读取或证据绑定不一致的 JSON 报告。"]
+    if legacy_reports:
+        lines += ["", f"{legacy_reports} 份报告使用旧版或未知的核验规则，已计入待复核。"]
+    for report, path, tier in entries:
         audit = report.audit
-        if report.tier not in {"A", "B"} or audit is None:
+        if tier not in {"A", "B"} or audit is None:
             continue
-        lines += ["", f"## {report.tier} · {plain(audit.title)}", "", f"报告文件 `{path.name}`"]
-        if report.tier == "A":
-            for index, item in enumerate(audit.method_transfers, 1):
-                if (
-                    item.boundary_fit in {"high", "medium"}
-                    and item.target_vulnerability_id in gap_ids
-                    and exact(report.checks.get(f"method_{index}"))
-                ):
-                    lines += ["", f"- {plain(item.target_vulnerability_id)} · {plain(item.ab_test_proposal)}"]
-        elif audit.perspective and exact(report.checks.get("perspective")):
+        lines += ["", f"## {tier} · {plain(audit.title)}", "", f"报告文件 `{path.name}`"]
+        if tier == "A":
+            for item in eligible_methods(anchor, audit, report.checks):
+                lines += ["", f"- {plain(item.target_vulnerability_id)} · {plain(item.ab_test_proposal)}"]
+        elif audit.perspective:
             lines += ["", f"- {audit.perspective.kind} · {plain(audit.perspective.action)}"]
     return "\n".join(lines) + "\n"

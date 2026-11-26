@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -8,13 +9,15 @@ from typing import Annotated
 import pymupdf
 import typer
 import yaml
+from pydantic import ValidationError
 
 from .demo import DemoRouter, create_pdfs
 from .engine import Engine, exact, resource
-from .models import LiteLLMRouter, Routing, load_yaml
+from .models import LiteLLMRouter, Routing, load_yaml, validation_hint
 from .output import all_checks, digest_markdown, save_result
-from .schema import Anchor
+from .schema import Anchor, EvidenceManifest
 from .source import read_source
+from .verify import VERIFICATION_POLICY, Verifier
 
 
 app = typer.Typer(
@@ -100,6 +103,36 @@ def run(
     except (ValueError, OSError) as error:
         _fail(str(error))
     _run_paths(paths, engine, workspace, refresh)
+
+
+@app.command()
+def verify(
+    source: Annotated[Path, typer.Argument(help="The source PDF.")],
+    manifest: Annotated[Path, typer.Argument(help="JSON file containing a quotes array.")],
+) -> None:
+    """Check quoted PDF excerpts offline without invoking a model."""
+    try:
+        evidence = EvidenceManifest.model_validate_json(manifest.read_text(encoding="utf-8-sig"))
+        paper = read_source(source)
+    except ValidationError as error:
+        _fail(validation_hint(error))
+    except (ValueError, OSError, pymupdf.FileDataError) as error:
+        _fail(str(error))
+
+    verifier = Verifier(paper)
+    checks = [verifier.check(item) for item in evidence.quotes]
+    exact_count = sum(exact(check) for check in checks)
+    typer.echo(json.dumps({
+        "source_file": paper.name,
+        "source_sha256": paper.sha256,
+        "page_count": len(paper.pages),
+        "verification_policy": VERIFICATION_POLICY,
+        "exact_on_page": exact_count,
+        "total": len(checks),
+        "checks": [check.model_dump(mode="json") for check in checks],
+    }, ensure_ascii=False, indent=2))
+    if exact_count != len(checks):
+        raise typer.Exit(2)
 
 
 @app.command()

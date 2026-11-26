@@ -11,7 +11,7 @@ from papertriage.cli import app
 from papertriage.demo import DemoRouter, create_pdfs
 from papertriage.engine import Engine, resource
 from papertriage.models import load_yaml
-from papertriage.output import save_result
+from papertriage.output import digest_markdown, save_result
 from papertriage.schema import Anchor, Evidence, ScreenDraft
 from papertriage.source import Source, read_source
 from papertriage.verify import Verifier
@@ -62,6 +62,20 @@ def test_exact_match_preserves_scientific_symbols():
     assert verifier.check(evidence("RMSE")).status == "exact_on_page"
 
 
+@pytest.mark.parametrize(("original", "fragment"), [
+    ("The offset was -0.7 per station.", "0.7 per station."),
+    ("The offset was −0.7 per station.", "0.7 per station."),
+    ("The probability was .05 in all runs.", "05 in all runs."),
+    ("The reported area was 1.2 × 10−3 m².", "The reported area was 1.2"),
+    ("The filter was < 0.25 for each station.", "0.25 for each station."),
+])
+def test_numeric_fragment_preserves_sign_operator_and_scale(original, fragment):
+    source = Source("test.pdf", "hash", "test", ((original,),))
+    verifier = Verifier(source)
+    assert verifier.check(evidence(original)).status == "exact_on_page"
+    assert verifier.check(evidence(fragment)).status == "fragment_on_page"
+
+
 def test_batched_demo_and_reuse(tmp_path):
     runner = CliRunner()
     flags = ["--workspace", str(tmp_path)]
@@ -107,6 +121,104 @@ def test_screening_requires_a_real_rule_and_correct_page(tmp_path):
     assert result.screen_check.status == "invalid_page"
     assert result.tier == "A"
     assert result.audit is not None
+
+
+def test_screening_cannot_cite_unseen_methods(tmp_path):
+    quote = "Only handwriting was tested."
+
+    class OutOfScopeRouter(DemoRouter):
+        def ask(self, stage, prompt, payload, schema):
+            if stage == "screen":
+                assert all(quote not in snippet["text"] for snippet in payload["paper"]["snippets"])
+                return ScreenDraft(
+                    decision="exclude", rationale="scope mismatch", exclusion_id="E1", evidence=evidence(quote),
+                )
+            return super().ask(stage, prompt, payload, schema)
+
+    source = Source("test.pdf", "hash", "Spatial holdout", ((
+        "Abstract\nWe evaluated the classifier on stations excluded from calibration.",
+        f"Methods\n{quote}",
+    ),))
+    result = make_engine(tmp_path, OutOfScopeRouter()).run(source)
+    assert result.screen_check.status == "exact_outside_context"
+    assert result.audit is not None
+    assert result.tier == "A"
+
+
+def test_audit_cannot_use_unseen_evidence_to_assign_tier(tmp_path):
+    class ShortAuditRouter(DemoRouter):
+        config = DemoRouter.config.model_copy(update={
+            "audit": DemoRouter.settings.model_copy(update={"context_chars": 500}),
+        })
+
+    source = Source("test.pdf", "hash", "Spatial holdout", ((
+        "Methods\n" + "Description. " * 50,
+        "We evaluated the classifier on stations excluded from calibration.",
+    ),))
+    result = make_engine(tmp_path, ShortAuditRouter()).run(source)
+    assert result.checks["decision"].status == "exact_outside_context"
+    assert result.checks["method_1"].status == "exact_outside_context"
+    assert result.tier is None
+
+
+@pytest.mark.parametrize("edit", ["different_quote", "missing_checks"])
+def test_rejects_reports_with_checks_detached_from_drafts(tmp_path, edit):
+    engine = make_engine(tmp_path)
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    _, first, _ = save_result(tmp_path, engine, source, refresh=False)
+    path = first.with_suffix(".json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if edit == "different_quote":
+        report["audit"]["method_transfers"][0]["evidence"]["verbatim_quote"] = "Fabricated evidence."
+        report["audit"]["method_transfers"][0]["ab_test_proposal"] = "FABRICATED ACTION"
+    else:
+        report["checks"] = {}
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    summary = digest_markdown(tmp_path, engine.anchor, None)
+    assert "另有 1 份" in summary
+    assert "Spatial holdout" not in summary
+    assert "FABRICATED ACTION" not in summary
+    _, updated, reused = save_result(tmp_path, engine, source, refresh=False)
+    assert not reused and updated != first and path.is_file()
+
+
+@pytest.mark.parametrize("edit", ["legacy", "wrong_tier"])
+def test_digest_treats_old_or_inconsistent_tiers_as_pending(tmp_path, edit):
+    engine = make_engine(tmp_path)
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    _, first, _ = save_result(tmp_path, engine, source, refresh=False)
+    path = first.with_suffix(".json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if edit == "legacy":
+        del report["verification_policy"]
+    else:
+        report["tier"] = "B"
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    summary = digest_markdown(tmp_path, engine.anchor, None)
+    assert "A 0 · B 0 · C 0 · D 0 · pending 1" in summary
+    assert "Spatial holdout" not in summary
+    if edit == "legacy":
+        assert "1 份报告使用旧版或未知的核验规则" in summary
+
+
+def test_verify_command_checks_web_draft_json_offline(tmp_path):
+    pdf = create_pdfs(tmp_path / "inbox")[0]
+    quote = evidence("We evaluated the classifier on stations excluded from calibration.")
+    altered = evidence("We evaluated the classifier on stations included in calibration.")
+    manifest = tmp_path / "quotes.json"
+    manifest.write_text(json.dumps({"quotes": [quote.model_dump(), altered.model_dump()]}), encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["verify", str(pdf), str(manifest)])
+    assert result.exit_code == 2, result.output
+    output = json.loads(result.output)
+    assert output["source_sha256"] == read_source(pdf).sha256
+    assert output["exact_on_page"] == 1 and output["total"] == 2
+    assert output["checks"][0]["status"] == "exact_on_page"
+    manifest.write_text(json.dumps({"quotes": [quote.model_dump()]}), encoding="utf-8")
+    assert runner.invoke(app, ["verify", str(pdf), str(manifest)]).exit_code == 0
 
 
 def test_refresh_and_prompt_change_create_new_reports(tmp_path):

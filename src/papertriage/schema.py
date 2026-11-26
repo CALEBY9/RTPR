@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 Tier = Literal["A", "B", "C", "D"]
 Grade = Literal["high", "medium", "low", "unknown"]
-QuoteStatus = Literal["exact_on_page", "exact_elsewhere", "similar_on_page", "not_found", "invalid_page"]
+QuoteStatus = Literal[
+    "exact_on_page", "exact_outside_context", "exact_elsewhere",
+    "fragment_on_page", "similar_on_page", "not_found", "invalid_page",
+]
 HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
 WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 ROLE_SECTIONS = {
@@ -87,6 +89,10 @@ class Evidence(Record):
         return quote
 
 
+class EvidenceManifest(Record):
+    quotes: list[Evidence] = Field(min_length=1)
+
+
 class ScreenDraft(Record):
     decision: Literal["review", "exclude"]
     rationale: str
@@ -152,6 +158,16 @@ class AuditDraft(Record):
     perspective: Perspective | None
     citation_slot: CitationSlot | None
 
+    def evidence_by_slot(self) -> dict[str, Evidence]:
+        evidence = {f"method_{index}": item.evidence for index, item in enumerate(self.method_transfers, 1)}
+        if self.decision_evidence:
+            evidence["decision"] = self.decision_evidence
+        if self.perspective:
+            evidence["perspective"] = self.perspective.evidence
+        if self.citation_slot:
+            evidence["citation"] = self.citation_slot.evidence
+        return evidence
+
     @model_validator(mode="after")
     def tier_requires_action(self):
         if self.proposed_tier is not None and self.decision_evidence is None:
@@ -176,7 +192,7 @@ class QuoteCheck(Record):
 
 class Report(Record):
     version: Literal["0.1"]
-    created_at: datetime
+    created_at: AwareDatetime
     project_id: str
     anchor_digest: str
     source_file: str
@@ -197,3 +213,15 @@ class Report(Record):
     tier: Tier | None
     checks: dict[str, QuoteCheck]
     notes: list[str]
+    verification_policy: str | None = None
+
+    @model_validator(mode="after")
+    def bind_checks_to_draft(self):
+        screen_evidence = self.screen_check.evidence if self.screen_check else None
+        if screen_evidence != self.screen.evidence:
+            raise ValueError("screen check must refer to the screen draft evidence")
+        expected = self.audit.evidence_by_slot() if self.audit else {}
+        actual = {slot: check.evidence for slot, check in self.checks.items()}
+        if actual != expected:
+            raise ValueError("audit checks must match the draft evidence by slot")
+        return self

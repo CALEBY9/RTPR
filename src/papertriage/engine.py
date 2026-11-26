@@ -6,9 +6,9 @@ from importlib.resources import files
 from pathlib import Path
 
 from .models import Router, digest
-from .schema import Anchor, AuditDraft, QuoteCheck, Report, ScreenDraft
+from .schema import Anchor, AuditDraft, Evidence, MethodTransfer, QuoteCheck, Report, ScreenDraft, Tier
 from .source import Source
-from .verify import Verifier
+from .verify import VERIFICATION_POLICY, Verifier
 
 
 def resource(name: str) -> str:
@@ -37,25 +37,23 @@ class Engine:
         self.fingerprint = digest("|".join((
             self.anchor_digest, self.config_digest, *self.prompt_digests.values(),
             self.engine_version, adapter_version, version("pymupdf"), version("rapidfuzz"),
+            VERIFICATION_POLICY,
         )))
 
     def run(self, source: Source) -> Report:
         verifier = Verifier(source)
         payload = {"anchor": self.anchor.model_dump(mode="json")}
+        screen_context = source.context("screen", self.router.config.screen.context_chars)
         screen = self.router.ask(
             "screen", self.prompts["screen"],
-            {**payload, "paper": source.context("screen", self.router.config.screen.context_chars)},
+            {**payload, "paper": screen_context},
             ScreenDraft,
         )
-        screen_check = verifier.check(screen.evidence) if screen.evidence else None
-        rule_ids = {rule.id for rule in self.anchor.exclusion_rules}
-        tier = None
+        screen_check = check_model_evidence(verifier, screen.evidence, screen_context) if screen.evidence else None
         notes = []
         checks: dict[str, QuoteCheck] = {}
         audit = None
-        if screen.decision == "exclude" and screen.exclusion_id in rule_ids and exact(screen_check):
-            tier = "D"
-        else:
+        if not early_exclusion(self.anchor, screen, screen_check):
             if screen.decision == "exclude":
                 notes.append("初筛排除条件未通过，已转入深审。")
             context = source.context("audit", self.router.config.audit.context_chars)
@@ -66,33 +64,17 @@ class Engine:
                 {**payload, "paper": context},
                 AuditDraft,
             )
-            if audit.decision_evidence:
-                checks["decision"] = verifier.check(audit.decision_evidence)
-            for index, item in enumerate(audit.method_transfers, 1):
-                checks[f"method_{index}"] = verifier.check(item.evidence)
-            if audit.perspective:
-                checks["perspective"] = verifier.check(audit.perspective.evidence)
-            if audit.citation_slot:
-                checks["citation"] = verifier.check(audit.citation_slot.evidence)
+            checks = {
+                slot: check_model_evidence(verifier, evidence, context)
+                for slot, evidence in audit.evidence_by_slot().items()
+            }
             gap_ids = {gap.id for gap in self.anchor.top_vulnerabilities}
             for item in audit.method_transfers:
                 if item.target_vulnerability_id not in gap_ids:
                     notes.append(f"方法模块指向锚点卡中未定义的缺口 {item.target_vulnerability_id}。")
-            primary_pass = {
-                "A": any(
-                    item.boundary_fit in {"high", "medium"}
-                    and item.target_vulnerability_id in gap_ids
-                    and exact(checks[f"method_{index}"])
-                    for index, item in enumerate(audit.method_transfers, 1)
-                ),
-                "B": exact(checks.get("perspective")),
-                "C": exact(checks.get("citation")),
-                "D": True,
-            }
-            if exact(checks.get("decision")) and primary_pass.get(audit.proposed_tier, False):
-                tier = audit.proposed_tier
-            else:
-                notes.append("分流待复核。请检查定级引文、主资产定位或缺口编号。")
+        tier = admitted_tier(self.anchor, screen, screen_check, audit, checks)
+        if tier is None:
+            notes.append("分流待复核。请检查定级引文、主资产定位或缺口编号。")
         if source.blank_pages:
             notes.append("部分 PDF 页缺少可提取文本，可能影响审计覆盖。")
         return Report(
@@ -105,8 +87,53 @@ class Engine:
             screen_prompt_digest=self.prompt_digests["screen"],
             audit_prompt_digest=self.prompt_digests["audit"],
             screen=screen, screen_check=screen_check, audit=audit, tier=tier, checks=checks, notes=notes,
+            verification_policy=VERIFICATION_POLICY,
         )
 
 
 def exact(check: QuoteCheck | None) -> bool:
     return check is not None and check.status == "exact_on_page"
+
+
+def check_model_evidence(verifier: Verifier, evidence: Evidence, context: dict) -> QuoteCheck:
+    excerpts = (
+        item["text"] for item in context["snippets"]
+        if item["pdf_page"] == evidence.pdf_page
+    )
+    return verifier.check(evidence, excerpts=excerpts)
+
+
+def early_exclusion(anchor: Anchor, screen: ScreenDraft, check: QuoteCheck | None) -> bool:
+    return (
+        screen.decision == "exclude"
+        and exact(check)
+        and any(rule.id == screen.exclusion_id for rule in anchor.exclusion_rules)
+    )
+
+
+def eligible_methods(anchor: Anchor, audit: AuditDraft, checks: dict[str, QuoteCheck]) -> list[MethodTransfer]:
+    gap_ids = {gap.id for gap in anchor.top_vulnerabilities}
+    return [
+        item for index, item in enumerate(audit.method_transfers, 1)
+        if item.boundary_fit in {"high", "medium"}
+        and item.target_vulnerability_id in gap_ids
+        and exact(checks.get(f"method_{index}"))
+    ]
+
+
+def admitted_tier(
+    anchor: Anchor, screen: ScreenDraft, screen_check: QuoteCheck | None,
+    audit: AuditDraft | None, checks: dict[str, QuoteCheck],
+) -> Tier | None:
+    if audit is None:
+        return "D" if early_exclusion(anchor, screen, screen_check) else None
+    tier = audit.proposed_tier
+    if not exact(checks.get("decision")):
+        return None
+    if tier == "A" and not eligible_methods(anchor, audit, checks):
+        return None
+    if tier == "B" and not exact(checks.get("perspective")):
+        return None
+    if tier == "C" and not exact(checks.get("citation")):
+        return None
+    return tier

@@ -22,7 +22,8 @@ mismatch. Every proposed tier needs decision_evidence. For insufficient source
 evidence, set proposed_tier and decision_evidence to null, leave unsupported
 assets null or empty, and explain what is missing. Use null for an unknown year.
 
-Each evidence quote must be a contiguous verbatim extract on the specified physical
-PDF page (1-based), at most 25 non-Han words and 40 Han characters. Use null for
+Each evidence quote must be a contiguous verbatim extract in a supplied snippet on
+the specified physical PDF page (1-based). Preserve complete numbers and comparison
+operators. Use at most 25 non-Han words and 40 Han characters. Use null for
 locator_detail when unavailable. Distinguish observed, simulated, cited_secondary,
 theoretical and unknown. A causal label requires evidence of causal identification.
