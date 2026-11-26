@@ -22,7 +22,7 @@ def create_pdfs(folder: Path) -> list[Path]:
     for label, (title, sentence) in CASES.items():
         path = folder / f"{label}.pdf"
         with pymupdf.open() as document:
-            document.set_metadata({"title": title, "subject": "Synthetic PaperTriage example"})
+            document.set_metadata({"title": title, "subject": "Synthetic RTPR example"})
             page = document.new_page()
             page.insert_text((60, 60), title, fontsize=16)
             page.insert_text((60, 105), "Abstract\n" + sentence, fontsize=11)

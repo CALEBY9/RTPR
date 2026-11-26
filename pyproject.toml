@@ -3,9 +3,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "papertriage"
-version = "0.1.0"
-description = "Project-anchored triage of research papers with page-level quote checks"
+name = "rtpr"
+version = "0.1.1"
+description = "Reverse Triage of Prior Research (RTPR) with page-level evidence checks"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

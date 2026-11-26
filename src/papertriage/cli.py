@@ -17,7 +17,11 @@ from .schema import Anchor
 from .source import read_source
 
 
-app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
+app = typer.Typer(
+    help="Reverse Triage of Prior Research (RTPR)",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
 Workspace = Annotated[Path, typer.Option(help="Local workspace for generated reports.")]
 AnchorFile = Annotated[Path, typer.Option(help="Project anchor YAML file.")]
 

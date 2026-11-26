@@ -29,7 +29,7 @@ class Engine:
         self.anchor_digest = digest(anchor.model_dump_json())
         self.config_digest = digest(router.config.model_dump_json())
         self.prompt_digests = {stage: digest(text) for stage, text in self.prompts.items()}
-        self.engine_version = version("papertriage")
+        self.engine_version = version("rtpr")
         try:
             adapter_version = version("litellm")
         except PackageNotFoundError:

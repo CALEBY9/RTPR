@@ -1,10 +1,12 @@
-# PaperTriage
+# Reverse Triage of Prior Research (RTPR)
 
 用在研课题的具体缺口筛选新论文，找出可验证的方法组件、能改变论证的视角和一个主引用位。输入是 YAML 锚点卡和 PDF，输出是可编辑的 Markdown 与结构化 JSON 分诊草稿。
 
 ## 30 秒看懂输出
 
 在仓库根目录使用 Python 3.11 或更新版本。
+
+如果之前安装过 `papertriage`，请使用新的虚拟环境安装 `rtpr`，以免两个安装包共用同一个 `triage` 命令。
 
 ```powershell
 python -m venv .venv

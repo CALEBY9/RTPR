@@ -1,4 +1,4 @@
-# 合成课题分诊示例
+# RTPR 合成课题分诊示例
 
 [示例锚点卡](../src/papertriage/resources/anchor.yaml)研究沿海栖息地模型在未参与校准的监测站点上的表现。`triage demo` 生成对应 PDF，使用预设模型返回值并运行与正式分诊相同的证据门控。
 
