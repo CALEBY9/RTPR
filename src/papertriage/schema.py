@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+Tier = Literal["A", "B", "C", "D"]
+Grade = Literal["high", "medium", "low", "unknown"]
+QuoteStatus = Literal["exact_on_page", "exact_elsewhere", "similar_on_page", "not_found", "invalid_page"]
+HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
+WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+ROLE_SECTIONS = {
+    "framing_endorsement": {"Introduction"},
+    "method_legitimacy": {"Methods"},
+    "comparison_target": {"Discussion"},
+    "boundary_guardrail": {"Limitations", "Discussion"},
+}
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def nonempty_text(cls, value):
+        if isinstance(value, str) and not value:
+            raise ValueError("text must not be empty")
+        return value
+
+
+class Gap(Record):
+    id: str = Field(pattern=r"^[A-Z][A-Z0-9_]{0,15}$")
+    description: str
+
+
+class Pipeline(Record):
+    data_granularity: str
+    target_variable: str
+    core_method: str
+    key_metrics: list[str]
+    constraints: list[str]
+
+
+class Anchor(Record):
+    project_id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,47}$")
+    title: str
+    target_journals: list[str]
+    target_argument_style: str
+    core_research_question: str
+    hypothesis: str
+    current_pipeline: Pipeline
+    top_vulnerabilities: list[Gap] = Field(min_length=1, max_length=3)
+    exclusion_rules: list[Gap]
+
+    @field_validator("project_id")
+    @classmethod
+    def portable_project_id(cls, slug: str) -> str:
+        if re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", slug):
+            raise ValueError("project ID is reserved on Windows")
+        return slug
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        ids = [item.id for item in self.top_vulnerabilities + self.exclusion_rules]
+        if len(ids) != len(set(ids)):
+            raise ValueError("vulnerability and exclusion IDs must be unique")
+        return self
+
+
+class Evidence(Record):
+    verbatim_quote: str = Field(min_length=1, max_length=400)
+    pdf_page: int = Field(ge=1, description="Physical PDF page, starting at 1")
+    locator_detail: str | None = Field(description="Figure, table or section label if visible")
+    evidence_type: Literal["observed", "simulated", "cited_secondary", "theoretical", "unknown"]
+    inference_strength: Literal["causal", "correlational", "descriptive", "unknown"]
+
+    @field_validator("verbatim_quote")
+    @classmethod
+    def check_length(cls, quote: str) -> str:
+        han_count = len(HAN.findall(quote))
+        other_words = len(WORD.findall(HAN.sub(" ", quote)))
+        if not (han_count or other_words) or han_count > 40 or other_words > 25:
+            raise ValueError("quote requires text and allows up to 25 non-Han words and 40 Han characters")
+        return quote
+
+
+class ScreenDraft(Record):
+    decision: Literal["review", "exclude"]
+    rationale: str
+    exclusion_id: str | None
+    evidence: Evidence | None
+
+    @model_validator(mode="after")
+    def exclusion_needs_evidence(self):
+        if self.decision == "exclude" and (self.exclusion_id is None or self.evidence is None):
+            raise ValueError("an exclusion needs a rule ID and supporting quote")
+        return self
+
+
+class MethodTransfer(Record):
+    minimal_unit: str
+    target_vulnerability_id: str
+    boundary_fit: Grade
+    gain_source: Literal["data_feature", "domain_prior", "architecture", "evaluation", "unclear"]
+    validation_and_limits: str
+    ab_test_proposal: str
+    evidence: Evidence
+
+
+class Perspective(Record):
+    kind: Literal["framing", "limitation", "conflict"]
+    argument: str
+    action: str
+    draft_sentence: str
+    evidence: Evidence
+
+
+class CitationSlot(Record):
+    role: Literal["framing_endorsement", "method_legitimacy", "comparison_target", "boundary_guardrail"]
+    manuscript_section: Literal["Introduction", "Methods", "Discussion", "Limitations"]
+    draft_sentence: str
+    caveat_check: str
+    evidence: Evidence
+
+    @model_validator(mode="after")
+    def role_fits_section(self):
+        if self.manuscript_section not in ROLE_SECTIONS[self.role]:
+            raise ValueError("citation role does not match the manuscript section")
+        if self.role == "framing_endorsement" and self.evidence.evidence_type == "cited_secondary":
+            raise ValueError("framing citations require a primary source")
+        return self
+
+
+class Assessment(Record):
+    grade: Grade
+    rationale: str
+
+
+class AuditDraft(Record):
+    title: str
+    year: int | None = Field(ge=1600, le=2200)
+    proposed_tier: Tier | None
+    tier_rationale: str
+    decision_evidence: Evidence | None
+    method_assessment: Assessment
+    perspective_assessment: Assessment
+    citation_assessment: Assessment
+    method_transfers: list[MethodTransfer] = Field(max_length=3)
+    perspective: Perspective | None
+    citation_slot: CitationSlot | None
+
+    @model_validator(mode="after")
+    def tier_requires_action(self):
+        if self.proposed_tier is not None and self.decision_evidence is None:
+            raise ValueError("a proposed tier requires a supporting quote")
+        if self.proposed_tier == "A" and not any(
+            item.boundary_fit in {"high", "medium"} for item in self.method_transfers
+        ):
+            raise ValueError("tier A requires a method with high or medium boundary fit")
+        if self.proposed_tier == "B" and self.perspective is None:
+            raise ValueError("tier B requires a perspective and a manuscript action")
+        if self.proposed_tier == "C" and self.citation_slot is None:
+            raise ValueError("tier C requires a primary citation slot")
+        return self
+
+
+class QuoteCheck(Record):
+    status: QuoteStatus
+    evidence: Evidence
+    candidate_pages: list[int] = Field(default_factory=list)
+    similarity: float | None = None
+
+
+class Report(Record):
+    version: Literal["0.1"]
+    created_at: datetime
+    project_id: str
+    anchor_digest: str
+    source_file: str
+    source_sha256: str
+    page_count: int
+    blank_pages: list[int]
+    source_title: str
+    engine_version: str
+    cache_fingerprint: str
+    screen_model: str
+    audit_model: str
+    config_digest: str
+    screen_prompt_digest: str
+    audit_prompt_digest: str
+    screen: ScreenDraft
+    screen_check: QuoteCheck | None
+    audit: AuditDraft | None
+    tier: Tier | None
+    checks: dict[str, QuoteCheck]
+    notes: list[str]

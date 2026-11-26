@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from collections import Counter
+from datetime import date
+from pathlib import Path
+from typing import Annotated
+
+import pymupdf
+import typer
+import yaml
+
+from .demo import DemoRouter, create_pdfs
+from .engine import Engine, exact, resource
+from .models import LiteLLMRouter, Routing, load_yaml
+from .output import all_checks, digest_markdown, save_result
+from .schema import Anchor
+from .source import read_source
+
+
+app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
+Workspace = Annotated[Path, typer.Option(help="Local workspace for generated reports.")]
+AnchorFile = Annotated[Path, typer.Option(help="Project anchor YAML file.")]
+
+
+def _fail(message: str) -> None:
+    typer.echo(message, err=True)
+    raise typer.Exit(1)
+
+
+@app.command()
+def init(
+    project: Annotated[str, typer.Option(help="Project slug, for example coastal_monitoring.")],
+    directory: Annotated[Path, typer.Option(help="Directory for editable anchor files.")] = Path("anchors"),
+) -> None:
+    """Create an editable example anchor for a new project."""
+    try:
+        values = yaml.safe_load(resource("anchor.yaml"))
+        values["project_id"] = project
+        card = Anchor.model_validate(values)
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{card.project_id}.yaml"
+        with path.open("x", encoding="utf-8") as handle:
+            yaml.safe_dump(card.model_dump(), handle, allow_unicode=True, sort_keys=False)
+    except (ValueError, OSError) as error:
+        _fail(str(error))
+    typer.echo(str(path))
+
+
+def _run_paths(paths: list[Path], engine: Engine, workspace: Path, refresh: bool) -> None:
+    if not paths:
+        _fail("No PDF files found.")
+    tiers: Counter[str] = Counter()
+    all_quotes = passed_quotes = failed = reused = 0
+    for path in paths:
+        try:
+            report, output_path, cached = save_result(workspace, engine, read_source(path), refresh)
+        except (ValueError, OSError, pymupdf.FileDataError) as error:
+            failed += 1
+            typer.echo(f"{path.name}: {error}", err=True)
+            continue
+        label = report.tier or "pending"
+        tiers[label] += 1
+        checks = all_checks(report)
+        all_quotes += len(checks)
+        passed_quotes += sum(exact(check) for check in checks)
+        reused += int(cached)
+        typer.echo(f"{label} {path.name} {'(cached) ' if cached else ''}-> {output_path}")
+    counts = " ".join(f"{tier}={tiers[tier]}" for tier in ("A", "B", "C", "D", "pending"))
+    typer.echo(
+        f"{counts} errors={failed} cached={reused} exact_quote_checks={passed_quotes}/{all_quotes}"
+    )
+    if failed:
+        raise typer.Exit(1)
+
+
+@app.command()
+def run(
+    source: Annotated[Path, typer.Argument(help="A PDF file or a folder of PDFs.")],
+    anchor: AnchorFile,
+    models: Annotated[Path, typer.Option(help="Model routing YAML.")] = Path("config/models.yaml"),
+    workspace: Workspace = Path("workspace"),
+    prompts: Annotated[Path | None, typer.Option(help="Optional folder with screen.md and audit.md.")] = None,
+    refresh: Annotated[bool, typer.Option(help="Run again and write a new report.")] = False,
+) -> None:
+    """Evaluate a paper or batch against a project anchor."""
+    try:
+        if source.is_file() and source.suffix.lower() == ".pdf":
+            paths = [source]
+        elif source.is_dir():
+            paths = sorted(path for path in source.iterdir() if path.is_file() and path.suffix.lower() == ".pdf")
+        else:
+            raise ValueError(f"expected a PDF or a PDF directory: {source}")
+        card = load_yaml(anchor, Anchor)
+        router = LiteLLMRouter(load_yaml(models, Routing))
+        engine = Engine(card, router, prompts)
+    except (ValueError, OSError) as error:
+        _fail(str(error))
+    _run_paths(paths, engine, workspace, refresh)
+
+
+@app.command()
+def demo(workspace: Workspace = Path("workspace") / "demo") -> None:
+    """Run five synthetic papers locally with scripted model results."""
+    try:
+        workspace.mkdir(parents=True, exist_ok=True)
+        card_path = workspace / "anchor.yaml"
+        if not card_path.exists():
+            with card_path.open("x", encoding="utf-8") as handle:
+                handle.write(resource("anchor.yaml"))
+        engine = Engine(load_yaml(card_path, Anchor), DemoRouter())
+        paths = create_pdfs(workspace / "inbox")
+    except (ValueError, OSError) as error:
+        _fail(str(error))
+    _run_paths(paths, engine, workspace, refresh=False)
+
+
+@app.command()
+def digest(
+    anchor: AnchorFile,
+    workspace: Workspace = Path("workspace"),
+    since: Annotated[str | None, typer.Option(help="First UTC run date, inclusive (YYYY-MM-DD).")] = None,
+    out: Annotated[Path | None, typer.Option(help="Write to a new Markdown file.")] = None,
+) -> None:
+    """Summarize recent reports and page-checked A/B actions."""
+    try:
+        start = date.fromisoformat(since) if since else None
+        text = digest_markdown(workspace, load_yaml(anchor, Anchor), start)
+        if out:
+            with out.open("x", encoding="utf-8") as handle:
+                handle.write(text)
+            typer.echo(str(out))
+        else:
+            typer.echo(text, nl=False)
+    except (ValueError, OSError) as error:
+        _fail(str(error))
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

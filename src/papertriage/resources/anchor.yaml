@@ -1,0 +1,22 @@
+project_id: example
+title: Coastal habitat monitoring (synthetic example)
+target_journals: []
+target_argument_style: State the observation gap and compare validation designs.
+core_research_question: How stable are coastal habitat estimates at sites omitted from calibration?
+hypothesis: Spatial blocking reveals optimism in randomly split validation.
+current_pipeline:
+  data_granularity: Site-level observations across coastal monitoring stations
+  target_variable: Observed habitat occupancy
+  core_method: Habitat classifier with randomly held-out observations
+  key_metrics: [balanced accuracy, interval coverage]
+  constraints: [Keep stations disjoint between training and evaluation]
+top_vulnerabilities:
+  - id: V1
+    description: Transfer to unseen stations has not been tested.
+  - id: V2
+    description: Coverage may be poorly calibrated at sparsely observed sites.
+  - id: V3
+    description: Observation effort could explain apparent habitat differences.
+exclusion_rules:
+  - id: E1
+    description: The paper explicitly studies only an unrelated non-environmental task.

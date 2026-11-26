@@ -1,0 +1,13 @@
+/.venv*/
+/workspace/
+/anchors/*
+!/anchors/_template.yaml
+/.env
+/.env.*
+*.pdf
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/dist/
+/build/
+*.egg-info/

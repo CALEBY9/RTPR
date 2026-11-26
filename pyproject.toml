@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "papertriage"
+version = "0.1.0"
+description = "Project-anchored triage of research papers with page-level quote checks"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "pydantic>=2.10,<3",
+    "pymupdf>=1.24.11,<2",
+    "pyyaml>=6.0.2,<7",
+    "rapidfuzz>=3.10,<4",
+    "typer>=0.15,<1",
+]
+
+[project.optional-dependencies]
+models = ["litellm==1.111.0"]
+test = ["pytest>=8.3,<10"]
+
+[project.scripts]
+triage = "papertriage.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/papertriage"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]

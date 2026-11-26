@@ -1,0 +1,11 @@
+screen:
+  model: ollama_chat/qwen2.5:7b
+  api_base: http://127.0.0.1:11434
+  response_mode: schema
+  context_chars: 7000
+audit:
+  model: ollama_chat/qwen2.5:14b
+  api_base: http://127.0.0.1:11434
+  response_mode: schema
+  context_chars: 32000
+timeout_seconds: 90
