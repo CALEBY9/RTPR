@@ -3,9 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, model_validator
-
 import yaml
+from pydantic import Field, model_validator
 
 from .ingestion.document import BoundingBox, DocumentModel
 from .schema import Record
