@@ -31,9 +31,9 @@ SECTIONS = {
     "参考文献": "references",
 }
 PREFIX = re.compile(r"^\s*(?:\d+(?:\.\d+)*\.?\s+)?")
-TABLE_CAPTION = re.compile(r"^(?:table\s+S?\d+\b|表\s*\d+)", re.I)
-FIGURE_CAPTION = re.compile(r"^(?:fig(?:ure)?\.?\s+S?\d+\b|图\s*\d+)", re.I)
-CAPTION = re.compile(r"^(?:(?:fig(?:ure)?\.?|table)\s+S?\d+\b|[图表]\s*\d+)", re.I)
+TABLE_CAPTION = re.compile(r"^(?:table\s+S?\d+\b|表\s*\d+)", re.IGNORECASE)
+FIGURE_CAPTION = re.compile(r"^(?:fig(?:ure)?\.?\s+S?\d+\b|图\s*\d+)", re.IGNORECASE)
+CAPTION = re.compile(r"^(?:(?:fig(?:ure)?\.?|table)\s+S?\d+\b|[图表]\s*\d+)", re.IGNORECASE)
 AUDIT_ORDER = (
     "caption", "table", "limitations", "methods", "discussion", "results",
     "abstract", "introduction", "unclassified", "references",
@@ -51,6 +51,6 @@ def classify_text_block(text: str, current_section: str) -> tuple[str, str]:
         return "table_caption", current_section
     if FIGURE_CAPTION.match(label):
         return "figure_caption", current_section
-    if re.match(r"^(abstract|摘要)\s*[:：]", label, re.I):
+    if re.match(r"^(abstract|摘要)\s*[:：]", label, re.IGNORECASE):
         return "heading", "abstract"
     return "text", current_section

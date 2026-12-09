@@ -13,8 +13,8 @@ from .document import (
 from .registry import DEFAULT_PARSER_REGISTRY, ParserRegistry
 
 __all__ = [
-    "BoundingBox",
     "DEFAULT_PARSER_REGISTRY",
+    "BoundingBox",
     "DocumentBlock",
     "DocumentModel",
     "DocumentPage",

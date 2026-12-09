@@ -75,7 +75,7 @@ def _extract_tables(page: Any, page_number: int, blocks: list[DocumentBlock]) ->
                 cells=cells,
                 caption=_table_caption(blocks, table_box),
             ))
-    except Exception as error:  # parser failure is recorded; text extraction remains usable
+    except (AttributeError, RuntimeError, TypeError, ValueError) as error:  # parser failure is recorded; text extraction remains usable
         warnings.append(f"Table extraction failed ({type(error).__name__}).")
     return tables, warnings
 

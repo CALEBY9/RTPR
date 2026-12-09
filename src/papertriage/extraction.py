@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import Field, model_validator
+
+import yaml
 
 from .ingestion.document import BoundingBox, DocumentModel
 from .schema import Record
@@ -355,8 +356,11 @@ def validate_extraction(
                 if field_value.normalized_value is not None
                 else field_value.raw_value
             )
-            if definition.allowed_values and comparable is not None:
-                if comparable not in definition.allowed_values:
+            if (
+                definition.allowed_values
+                and comparable is not None
+                and comparable not in definition.allowed_values
+            ):
                     add(
                         "error",
                         "VALUE_OUTSIDE_ENUM",
