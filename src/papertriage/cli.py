@@ -1,4 +1,4 @@
-from __future__ import annotations
+from __future__ import annotations\n\n# ruff: noqa: I001
 
 import json
 from collections import Counter
@@ -6,10 +6,11 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
+from pydantic import ValidationError
+
 import pymupdf
 import typer
 import yaml
-from pydantic import ValidationError
 
 from .demo import DemoRouter, create_pdfs
 from .engine import Engine, exact, resource
