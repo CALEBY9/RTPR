@@ -1,39 +1,43 @@
 # RTPR evidence policy
 
-## Evidence is field-level
+## Evidence supports project recommendations
 
-Every reported or inferred field must reference one or more `EvidenceSpan` records. An evidence span records the source PDF hash, physical page number (1-based), quote, and one locator:
+Evidence is attached to the paper-specific claims used in relevance assessment, method transfer, perspective analysis, citation placement, and tier decisions. Each quote records the verbatim text, physical PDF page (1-based), and a visible locator detail when available.
 
-- `text_block`: a stable parser block ID;
-- `table_cell`: a table ID plus 1-based row and column;
-- `page_region`: a bounding box on the source page.
+## Verification performed
 
-Where available, evidence also records section, bounding box, table ID, row, and column metadata.
+The current verifier checks:
 
-## Verification performed by this release
+1. the quote is present on the declared physical PDF page;
+2. the quote is present in the text snippets supplied to the corresponding model stage;
+3. numeric signs, decimals, comparison operators, and scientific notation are not silently changed;
+4. near matches, fragments, wrong pages, and quotes outside the model context are distinguished.
 
-The extraction validator checks:
-
-1. the evidence source hash equals the parsed document hash;
-2. the page exists;
-3. the referenced block/table/cell exists on that page;
-4. the normalized quote appears in the referenced text block or table cell.
-
-Normalization handles Unicode NFC, common ligatures, soft hyphens, whitespace, and line-break hyphenation through the existing RTPR normalizer.
+The DocumentModel additionally preserves page dimensions, block IDs, reading order, bounding boxes, table cells, and parser metadata for future source highlighting and more precise review.
 
 ## What verification does not establish
 
 An exact quote match does not establish that:
 
-- the field interpretation is scientifically correct;
-- a number has been assigned to the correct scenario or denominator;
-- the unit conversion is valid;
-- a causal claim is identified;
-- a secondary citation supports the original result;
-- the selected table row or figure is interpreted correctly.
+- the quote semantically supports the model's interpretation;
+- the paper's finding is methodologically valid;
+- the finding is causal rather than correlational or descriptive;
+- the source and target projects have comparable objects, data, scales, or constraints;
+- a proposed method will improve the target project;
+- a citation is sufficient to support the manuscript's full claim.
 
-These questions require semantic review, deterministic domain rules, or human adjudication.
+These questions require scientific reasoning, explicit transfer conditions, domain review, and where appropriate a target-project validation experiment.
 
-## Audit trail
+## Evidence and transfer must remain separate
 
-Do not overwrite the model's raw output when a reviewer changes a value. Preserve the original extraction, validation report, reviewer decision, corrected value, reviewer identity, timestamp, and reason as separate versioned records. The current release defines the source and extraction contracts; a persistent review-history store is a later milestone.
+The report should distinguish:
+- what the source paper explicitly reports;
+- what the model infers from that evidence;
+- what the model proposes for the target project;
+- what remains unverified and requires researcher judgment.
+
+Do not present a proposed target-project action as a result already demonstrated by the source paper. Do not infer missing methods, study conditions, or performance gains.
+
+## Human review
+
+Researchers should inspect the original page, tables, figures, units, study design, evidence type, inference strength, and transfer assumptions before adopting a recommendation or using a draft sentence in a manuscript. Model-generated tiers and sentences are drafts, not approvals.

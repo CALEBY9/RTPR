@@ -1,40 +1,36 @@
 # RTPR roadmap
 
-## v0.2.0: document and extraction contracts
+## v0.2.0: project-driven triage and evidence foundation
 
-- [x] Stable document model with page, block, coordinate, table, caption, and parse-quality metadata.
-- [x] PyMuPDF parser adapter and parser registry.
-- [x] Paper/entity/observation/field extraction data contracts.
-- [x] Field-level evidence spans and deterministic source-locator validation.
-- [x] Domain profile and extraction validation CLI.
-- [x] Unit tests and GitHub Actions CI workflow.
+- [x] Preserve the original Anchor Card and two-stage screen/audit workflow.
+- [x] Add a stable DocumentModel with page, block, coordinate, table, caption, and parse-quality metadata.
+- [x] Add a PyMuPDF parser adapter and parser registry.
+- [x] Add parser-aware cache identity.
+- [x] Strengthen structured project-relevance assessment.
+- [x] Make relevance evidence and vulnerability matching part of A/B/C tier admission.
+- [x] Expand method transfer assessment with source context, target fit, required adaptations, failure conditions, expected benefit, and minimum validation.
+- [x] Render project relevance and transfer conditions in reports and action digests.
+- [x] Add regression tests for missing relevance, invalid gap IDs, non-transferable methods, and legacy reports.
 
-## v0.3: document intelligence
+## v0.3: experience quality
 
-- Add and benchmark a MinerU adapter for layout-aware PDF parsing and OCR.
-- Add XML/JATS and GROBID adapters for publisher-native article structure and metadata.
-- Improve table header, footnote, multi-page table, and figure-caption association.
-- Add reading-order and parse-quality benchmark fixtures.
+- Improve source-context and target-context comparison.
+- Strengthen figure/table review locators where they materially affect a recommendation.
+- Add representative real-paper benchmark cases reviewed by domain experts.
+- Evaluate relevance precision, useful-experience recall, transferability judgments, evidence support, and actionability.
 
-## v0.4: model-assisted extraction
+## v0.4: researcher decision loop
 
-- Add entity detection and field extraction tasks driven by DomainProfile.
-- Add targeted field retry and conflict-resolution policies.
-- Add token-aware context budgeting and model-call telemetry.
-- Preserve raw model responses and per-field extraction provenance.
+- Record adopt, adapt, test, defer, cite, and reject decisions separately from model output.
+- Preserve reasons and target-project validation outcomes.
+- Improve A/B action digest around unresolved decisions and follow-up tests.
+- Keep original model drafts and human decisions immutable and versioned.
 
-## v0.5: human review and evaluation
+## Explicitly out of current scope
 
-- Add SQLite storage and resumable batch runs.
-- Add a PDF/field side-by-side review UI with immutable review history.
-- Create a manually annotated real-paper benchmark.
-- Report field precision/recall, entity recall, evidence localization, claim-support rate, cost, and latency.
+- Automated literature discovery or journal monitoring.
+- Web crawling or automatic source acquisition.
+- General-purpose multi-field scientific data extraction.
+- Building a generic literature database or observation warehouse.
 
-## v1.0: research intelligence platform
-
-- Multi-project profile management.
-- Optional PostgreSQL backend and API.
-- Zotero integration and scheduled literature monitoring.
-- Versioned exports for CSV, JSONL, and Parquet.
-
-The roadmap is a plan, not a claim that later milestones are implemented.
+Any future extension must demonstrate a direct contribution to project relevance, research-experience quality, transfer assessment, or researcher decision-making before entering the core workflow.

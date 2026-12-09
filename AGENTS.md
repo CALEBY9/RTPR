@@ -1,22 +1,33 @@
 # RTPR 工作约定
 
+## Product purpose
+- RTPR 的核心任务是基于在研项目分析研究者提供的新论文，识别实质相关性、提炼有价值的科研经验、评估迁移条件并提出可验证的项目改进建议。
+- 不将自动文献发现、期刊监控、网络爬取或通用批量数据提取纳入当前核心工作流。
+- 以 Anchor Card、项目缺口、开放决策和迁移情境为分析基准，不以关键词相似度直接决定相关性。
+
 ## Research workflow
-- 使用 `triage init` 创建锚点卡，先检查已有卡片与资料版本。只在项目范围已明确时运行分诊。
-- `triage run` 接受单篇 PDF 或目录。用 `triage demo` 在本地复验原有分流。选用远程模型时，先核对端点和输入资料的使用权限。
+- 使用 `triage init` 创建 Anchor Card，明确科学问题、当前 pipeline、1–3 个主要缺口、开放决策和迁移条件。
+- `triage run` 接受单篇 PDF 或 PDF 文件夹。用 `triage demo` 复验项目相关性、经验迁移和 A/B/C/D 分流。
+- `triage inspect` 用于检查统一 DocumentModel 和 PDF 证据定位。
 - 用 `triage verify` 为网页分诊草稿回查原文。修改报告正文时保留机器生成的 JSON、原始 PDF 和核验规则版本。
-- `triage inspect` 用于检查统一文档模型；`triage validate` 用于验证 ExtractionBundle、领域 Profile 和字段证据。
-- 引文回查失败时，先读原 PDF 指定页并检查抽取顺序。若需重新请求模型，使用 `--refresh` 生成新报告。
+- `triage digest` 汇总 A/B 候选行动，研究者决定采纳、调整、验证、引用、暂缓或拒绝。
+
+## Research integrity
+- 关键词或主题相似不等于项目相关；必须比较科学问题、研究对象、数据、空间/时间尺度、方法假设和约束。
+- 每个 A/B/C 自动分流都必须有项目相关性判断及可核验的原文证据。
+- A 必须对应 Anchor Card 中真实存在的缺口，并说明迁移类型、必要调整、失效条件和最小验证。
+- 不得把原论文的发现写成目标项目已经验证的结果。
+- 直接证据、模型解释和目标项目建议必须分开表述。
+- 精确引文匹配只证明文本位置，不证明语义主张或迁移判断正确。
+- 模型生成的等级、行动建议和落稿句均为待复核草稿。
 
 ## Data integrity
-- 不得把 `not_reported`、`unreadable`、`not_applicable`、`ambiguous` 和 `conflicting` 合并为一个空值。
-- 不得覆盖模型原始输出；人工修订必须保留为独立版本和审核记录。
-- 字段值必须关联原文 EvidenceSpan。精确字符串命中仅证明文本定位，不代表语义主张已经成立。
-- 单位不一致应显式报告。没有经过定义和测试的转换规则时，不得自动换算。
-- Parser Adapter 必须输出稳定的 DocumentModel，并保留物理页码、块 ID 和可用坐标。
+- 不得覆盖模型原始输出；人工决定和修改必须作为独立记录保存。
+- Parser Adapter 必须输出稳定的 DocumentModel，并保留物理页码、文本块 ID 和可用坐标。
 - 变更 Schema、证据门控、缓存指纹或旧 triage 行为时，必须增加回归测试。
+- 原始 PDF、真实课题卡、报告和凭据保留在本地工作区，不提交到 Git。
 
 ## Engineering
-- 先在 feature branch 开发，禁止直接向 main 推送未经测试的重构。
-- 发布前运行 Pytest、Ruff，并检查 README、Profile 和 Schema 文档。
-- 原始 PDF、真实课题卡、报告和凭据保留在本地工作区，不提交到 Git。
-- 模型标签、分流及落稿句都属于待复核草稿。提交到知识库前要核对原页、适用边界及论证含义。
+- 在 feature branch 开发；不得直接向 main 推送未经测试的重构。
+- 发布前运行 Pytest、Ruff，并检查 README、提示词、示例和架构文档。
+- 不为增加 Agent 数量而增加 Agent。优先使用明确的任务节点、确定性规则和可审计证据。

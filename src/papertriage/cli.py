@@ -6,15 +6,13 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import ValidationError
-
 import pymupdf
 import typer
 import yaml
+from pydantic import ValidationError
 
 from .demo import DemoRouter, create_pdfs
 from .engine import Engine, exact, resource
-from .extraction import ExtractionBundle, load_profile, validate_extraction
 from .ingestion.registry import DEFAULT_PARSER_REGISTRY
 from .models import LiteLLMRouter, Routing, load_yaml, validation_hint
 from .output import all_checks, digest_markdown, save_result
@@ -107,34 +105,6 @@ def inspect(
         _emit_json(document.model_dump_json(indent=2), out)
     except (ValueError, OSError, pymupdf.FileDataError, ValidationError) as error:
         _fail(str(error))
-
-
-@app.command()
-def validate(
-    source: Annotated[Path, typer.Argument(help="The original PDF used for extraction.")],
-    extraction: Annotated[Path, typer.Argument(help="ExtractionBundle JSON file.")],
-    profile: Annotated[
-        Path,
-        typer.Option(help="Domain profile YAML."),
-    ] = Path("profiles/environmental_science/profile.yaml"),
-    parser: Annotated[str, typer.Option(help="Registered parser adapter name.")] = "pymupdf",
-    out: Annotated[Path | None, typer.Option(help="Write JSON to a new file.")] = None,
-) -> None:
-    """Validate extraction fields, source hashes, evidence references and PDF locators."""
-    try:
-        bundle = ExtractionBundle.model_validate_json(
-            extraction.read_text(encoding="utf-8-sig")
-        )
-        domain_profile = load_profile(profile)
-        document = DEFAULT_PARSER_REGISTRY.parse(parser, source)
-        report = validate_extraction(bundle, domain_profile, document)
-        _emit_json(report.model_dump_json(indent=2), out)
-    except ValidationError as error:
-        _fail(validation_hint(error))
-    except (ValueError, OSError, pymupdf.FileDataError) as error:
-        _fail(str(error))
-    if not report.valid:
-        raise typer.Exit(2)
 
 
 @app.command()

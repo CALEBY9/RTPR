@@ -81,7 +81,7 @@ def test_batched_demo_and_reuse(tmp_path):
     flags = ["--workspace", str(tmp_path)]
     result = runner.invoke(app, ["demo", *flags])
     assert result.exit_code == 0, result.output
-    assert "A=1 B=1 C=1 D=1 pending=1 errors=0 cached=0 exact_quote_checks=7/9" in result.output
+    assert "A=1 B=1 C=1 D=1 pending=1 errors=0 cached=0 exact_quote_checks=10/13" in result.output
     reports = {
         item["source_file"]: item
         for path in tmp_path.glob("reports/*/*.json")
@@ -90,6 +90,8 @@ def test_batched_demo_and_reuse(tmp_path):
     assert reports["D.pdf"]["audit"] is None
     assert reports["pending.pdf"]["tier"] is None
     assert reports["pending.pdf"]["checks"]["citation"]["status"] == "similar_on_page"
+    assert reports["pending.pdf"]["checks"]["relevance_1"]["status"] == "similar_on_page"
+    assert reports["A.pdf"]["audit"]["relevance"]["matched_vulnerability_ids"] == ["V1"]
     rerun = runner.invoke(app, ["demo", *flags])
     assert rerun.exit_code == 0, rerun.output
     assert "cached=4" in rerun.output
@@ -158,6 +160,7 @@ def test_audit_cannot_use_unseen_evidence_to_assign_tier(tmp_path):
     result = make_engine(tmp_path, ShortAuditRouter()).run(source)
     assert result.checks["decision"].status == "exact_outside_context"
     assert result.checks["method_1"].status == "exact_outside_context"
+    assert result.checks["relevance_1"].status == "exact_outside_context"
     assert result.tier is None
 
 
@@ -234,3 +237,91 @@ def test_refresh_and_prompt_change_create_new_reports(tmp_path):
     changed = Engine(engine.anchor, DemoRouter(), prompts=tmp_path)
     _, modified, cached = save_result(tmp_path, changed, source, refresh=False)
     assert not cached and modified != refreshed
+
+
+
+def test_a_tier_requires_transferability_not_just_a_novel_method(tmp_path):
+    class NonTransferableRouter(DemoRouter):
+        def ask(self, stage, prompt, payload, schema):
+            answer = super().ask(stage, prompt, payload, schema)
+            if stage == "audit" and answer.method_transfers:
+                method = answer.method_transfers[0].model_copy(
+                    update={"transferability": "non_transferable"}
+                )
+                return answer.model_copy(update={"method_transfers": [method]})
+            return answer
+
+    engine = make_engine(tmp_path, NonTransferableRouter())
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    report = engine.run(source)
+
+    assert report.audit is not None
+    assert report.audit.method_transfers[0].transferability == "non_transferable"
+    assert report.tier is None
+
+
+def test_missing_project_relevance_cannot_receive_an_automatic_tier(tmp_path):
+    class MissingRelevanceRouter(DemoRouter):
+        def ask(self, stage, prompt, payload, schema):
+            answer = super().ask(stage, prompt, payload, schema)
+            if stage == "audit":
+                return answer.model_copy(update={"relevance": None})
+            return answer
+
+    engine = make_engine(tmp_path, MissingRelevanceRouter())
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    report = engine.run(source)
+
+    assert report.audit is not None
+    assert report.audit.relevance is None
+    assert report.tier is None
+    assert any("缺少结构化项目相关性判断" in note for note in report.notes)
+
+
+def test_unknown_gap_id_in_relevance_cannot_receive_an_automatic_tier(tmp_path):
+    class UnknownGapRouter(DemoRouter):
+        def ask(self, stage, prompt, payload, schema):
+            answer = super().ask(stage, prompt, payload, schema)
+            if stage == "audit" and answer.relevance is not None:
+                relevance = answer.relevance.model_copy(
+                    update={"matched_vulnerability_ids": ["V999"]}
+                )
+                return answer.model_copy(update={"relevance": relevance})
+            return answer
+
+    engine = make_engine(tmp_path, UnknownGapRouter())
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    report = engine.run(source)
+
+    assert report.tier is None
+    assert any("V999" in note for note in report.notes)
+
+
+def test_report_explains_project_relevance_and_transfer_conditions(tmp_path):
+    engine = make_engine(tmp_path)
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    report, markdown_path, _ = save_result(tmp_path, engine, source, refresh=True)
+    markdown = markdown_path.read_text(encoding="utf-8")
+
+    assert report.tier == "A"
+    assert "与在研项目的相关性" in markdown
+    assert "直接对应项目缺口" in markdown
+    assert "迁移类型 adaptable" in markdown
+    assert "必要调整" in markdown
+    assert "失效条件" in markdown
+    assert "最小验证" in markdown
+
+
+def test_legacy_report_without_relevance_remains_readable_but_pending(tmp_path):
+    engine = make_engine(tmp_path)
+    source = read_source(create_pdfs(tmp_path / "inbox")[0])
+    _, markdown_path, _ = save_result(tmp_path, engine, source, refresh=True)
+    json_path = markdown_path.with_suffix(".json")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    payload["audit"].pop("relevance", None)
+    payload["checks"].pop("relevance_1", None)
+    json_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    summary = digest_markdown(tmp_path, engine.anchor, None)
+    assert "pending 1" in summary
+    assert "Spatial holdout" not in summary

@@ -6,7 +6,16 @@ from importlib.resources import files
 from pathlib import Path
 
 from .models import Router, digest
-from .schema import Anchor, AuditDraft, Evidence, MethodTransfer, QuoteCheck, Report, ScreenDraft, Tier
+from .schema import (
+    Anchor,
+    AuditDraft,
+    Evidence,
+    MethodTransfer,
+    QuoteCheck,
+    Report,
+    ScreenDraft,
+    Tier,
+)
 from .source import Source
 from .verify import VERIFICATION_POLICY, Verifier
 
@@ -60,7 +69,10 @@ class Engine:
             {**payload, "paper": screen_context},
             ScreenDraft,
         )
-        screen_check = check_model_evidence(verifier, screen.evidence, screen_context) if screen.evidence else None
+        screen_check = (
+            check_model_evidence(verifier, screen.evidence, screen_context)
+            if screen.evidence else None
+        )
         notes = []
         checks: dict[str, QuoteCheck] = {}
         audit = None
@@ -83,9 +95,21 @@ class Engine:
             for item in audit.method_transfers:
                 if item.target_vulnerability_id not in gap_ids:
                     notes.append(f"方法模块指向锚点卡中未定义的缺口 {item.target_vulnerability_id}。")
+            if audit.relevance is None:
+                notes.append("缺少结构化项目相关性判断，不能自动通过 A/B/C 分流。")
+            else:
+                unknown_ids = set(audit.relevance.matched_vulnerability_ids) - gap_ids
+                if unknown_ids:
+                    notes.append(
+                        "项目相关性判断引用了锚点卡中未定义的缺口："
+                        + ", ".join(sorted(unknown_ids))
+                    )
+                if not relevance_evidence_exact(audit, checks):
+                    notes.append("项目相关性证据未全部通过原文核验，分流需人工复核。")
+
         tier = admitted_tier(self.anchor, screen, screen_check, audit, checks)
         if tier is None:
-            notes.append("分流待复核。请检查定级引文、主资产定位或缺口编号。")
+            notes.append("分流待复核。请检查项目相关性、迁移边界、定级引文和缺口编号。")
         if source.blank_pages:
             notes.append("部分 PDF 页缺少可提取文本，可能影响审计覆盖。")
         if source.document is not None:
@@ -133,24 +157,83 @@ def early_exclusion(anchor: Anchor, screen: ScreenDraft, check: QuoteCheck | Non
     )
 
 
-def eligible_methods(anchor: Anchor, audit: AuditDraft, checks: dict[str, QuoteCheck]) -> list[MethodTransfer]:
+def relevance_evidence_exact(audit: AuditDraft, checks: dict[str, QuoteCheck]) -> bool:
+    if audit.relevance is None:
+        return False
+    return all(
+        exact(checks.get(f"relevance_{index}"))
+        for index, _ in enumerate(audit.relevance.evidence, 1)
+    )
+
+
+def eligible_methods(
+    anchor: Anchor,
+    audit: AuditDraft,
+    checks: dict[str, QuoteCheck],
+) -> list[MethodTransfer]:
     gap_ids = {gap.id for gap in anchor.top_vulnerabilities}
     return [
         item for index, item in enumerate(audit.method_transfers, 1)
         if item.boundary_fit in {"high", "medium"}
+        and item.transferability in {"direct", "adaptable", "mechanism_only"}
         and item.target_vulnerability_id in gap_ids
         and exact(checks.get(f"method_{index}"))
     ]
 
 
+def relevance_supports_tier(
+    anchor: Anchor,
+    audit: AuditDraft,
+    checks: dict[str, QuoteCheck],
+) -> bool:
+    relevance = audit.relevance
+    if relevance is None or not relevance_evidence_exact(audit, checks):
+        return False
+
+    valid_gap_ids = {gap.id for gap in anchor.top_vulnerabilities}
+    if set(relevance.matched_vulnerability_ids) - valid_gap_ids:
+        return False
+
+    relations = set(relevance.relation_types)
+    if audit.proposed_tier == "A":
+        return (
+            bool(relations & {"direct_gap_evidence", "transferable_method"})
+            and bool(set(relevance.matched_vulnerability_ids) & valid_gap_ids)
+            and relevance.problem_fit in {"high", "medium"}
+            and relevance.context_fit in {"high", "medium"}
+            and relevance.actionability in {"high", "medium"}
+            and relevance.method_transferability in {"high", "medium"}
+        )
+    if audit.proposed_tier == "B":
+        return (
+            bool(relations & {"counter_evidence", "conceptual_framing"})
+            and relevance.problem_fit in {"high", "medium"}
+            and relevance.incremental_value in {"high", "medium"}
+        )
+    if audit.proposed_tier == "C":
+        return (
+            bool(relations & {"citation_support", "contextual_background"})
+            and relevance.problem_fit in {"high", "medium"}
+            and relevance.incremental_value in {"high", "medium"}
+        )
+    if audit.proposed_tier == "D":
+        return "irrelevant" in relations
+    return False
+
+
 def admitted_tier(
-    anchor: Anchor, screen: ScreenDraft, screen_check: QuoteCheck | None,
-    audit: AuditDraft | None, checks: dict[str, QuoteCheck],
+    anchor: Anchor,
+    screen: ScreenDraft,
+    screen_check: QuoteCheck | None,
+    audit: AuditDraft | None,
+    checks: dict[str, QuoteCheck],
 ) -> Tier | None:
     if audit is None:
         return "D" if early_exclusion(anchor, screen, screen_check) else None
     tier = audit.proposed_tier
     if not exact(checks.get("decision")):
+        return None
+    if not relevance_supports_tier(anchor, audit, checks):
         return None
     if tier == "A" and not eligible_methods(anchor, audit, checks):
         return None

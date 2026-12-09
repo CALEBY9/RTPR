@@ -30,6 +30,16 @@ TIER_ACTION = {
     "C": "精准引用入位",
     "D": "归档备查",
 }
+RELATION_LABEL = {
+    "direct_gap_evidence": "直接对应项目缺口",
+    "transferable_method": "可迁移方法",
+    "counter_evidence": "反面或冲突证据",
+    "conceptual_framing": "理论或概念视角",
+    "citation_support": "论证或方法引用支持",
+    "contextual_background": "背景支持",
+    "irrelevant": "实质关联不足",
+    "uncertain": "证据不足，暂不能判断",
+}
 
 
 def plain(text: str) -> str:
@@ -80,13 +90,41 @@ def report_markdown(report: Report) -> str:
         ]
         if "decision" in report.checks:
             lines += ["", *quote_markdown(report.checks["decision"])]
+        if audit.relevance:
+            relevance = audit.relevance
+            relations = "、".join(RELATION_LABEL[item] for item in relevance.relation_types)
+            gaps = "、".join(relevance.matched_vulnerability_ids) or "未指定"
+            lines += [
+                "", "## 与在研项目的相关性", "",
+                f"- 关系类型：{relations}",
+                f"- 对应项目缺口：{gaps}",
+                f"- 问题匹配：{relevance.problem_fit} · 情境匹配：{relevance.context_fit}",
+                f"- 方法可迁移性：{relevance.method_transferability} · 证据强度：{relevance.evidence_strength}",
+                f"- 可执行性：{relevance.actionability} · 增量价值：{relevance.incremental_value}",
+                f"- 判断依据：{plain(relevance.rationale)}",
+            ]
+            for index, _ in enumerate(relevance.evidence, 1):
+                check = report.checks.get(f"relevance_{index}")
+                if check:
+                    lines += ["", f"### 相关性证据 {index}", "", *quote_markdown(check)]
         for index, item in enumerate(audit.method_transfers, 1):
             lines += [
                 "", f"### 方法组件 {plain(item.minimal_unit)}", "",
                 f"- 锚点缺口 {plain(item.target_vulnerability_id)} · 边界匹配 {item.boundary_fit}",
-                f"- 增益来源 {item.gain_source}",
+                f"- 增益来源 {item.gain_source} · 迁移类型 {item.transferability}",
+                f"- 原研究情境 {plain(item.source_context) if item.source_context else '未说明'}",
+                f"- 目标项目匹配 {plain(item.target_context_fit) if item.target_context_fit else '未说明'}",
+                f"- 预期收益 {plain(item.expected_benefit) if item.expected_benefit else '未说明'}",
                 f"- 验证与局限 {plain(item.validation_and_limits)}",
                 f"- 最小验证 {plain(item.ab_test_proposal)}",
+                *(
+                    ["- 必要调整：" + "；".join(plain(value) for value in item.required_adaptations)]
+                    if item.required_adaptations else []
+                ),
+                *(
+                    ["- 失效条件：" + "；".join(plain(value) for value in item.failure_conditions)]
+                    if item.failure_conditions else []
+                ),
                 "", *quote_markdown(report.checks[f"method_{index}"]),
             ]
         if audit.perspective:
@@ -203,7 +241,12 @@ def digest_markdown(root: Path, anchor: Anchor, since: date | None) -> str:
         lines += ["", f"## {tier} · {plain(audit.title)}", "", f"报告文件 `{path.name}`"]
         if tier == "A":
             for item in eligible_methods(anchor, audit, report.checks):
-                lines += ["", f"- {plain(item.target_vulnerability_id)} · {plain(item.ab_test_proposal)}"]
+                lines += [
+                    "",
+                    f"- {plain(item.target_vulnerability_id)} · {item.transferability} · "
+                    f"{plain(item.expected_benefit or item.ab_test_proposal)}",
+                    f"  最小验证：{plain(item.ab_test_proposal)}",
+                ]
         elif audit.perspective:
             lines += ["", f"- {audit.perspective.kind} · {plain(audit.perspective.action)}"]
     return "\n".join(lines) + "\n"
