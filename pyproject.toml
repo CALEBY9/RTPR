@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rtpr"
-version = "0.1.2"
-description = "Reverse Triage of Prior Research (RTPR) with page-level evidence checks"
+version = "0.2.0"
+description = "Research-driven literature triage with structured extraction and field-level evidence validation"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -21,6 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 models = ["litellm==1.111.0"]
 test = ["pytest>=8.3,<10"]
+dev = ["ruff>=0.11,<1"]
 
 [project.scripts]
 triage = "papertriage.cli:main"
@@ -31,3 +32,7 @@ packages = ["src/papertriage"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100

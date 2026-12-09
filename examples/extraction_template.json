@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "profile_id": "environmental_science",
+  "profile_version": "1.0",
+  "source_sha256": "REPLACE_WITH_SOURCE_PDF_SHA256",
+  "paper": {
+    "paper_id": "P001",
+    "title": "Replace with the paper title",
+    "doi": null,
+    "year": null,
+    "fields": {
+      "study_type": {
+        "raw_value": "empirical",
+        "normalized_value": "empirical",
+        "status": "reported",
+        "evidence_ids": ["EV001"]
+      }
+    }
+  },
+  "entities": [
+    {
+      "entity_id": "P001_E01",
+      "entity_type": "study_area",
+      "label": "Replace with the study area",
+      "fields": {
+        "study_area": {
+          "raw_value": "Replace with the source-reported area",
+          "status": "reported",
+          "evidence_ids": ["EV002"]
+        }
+      }
+    }
+  ],
+  "observations": [
+    {
+      "observation_id": "P001_E01_O01",
+      "entity_id": "P001_E01",
+      "observation_type": "measurement",
+      "scenario_id": null,
+      "observed_at": null,
+      "fields": {
+        "variable_name": {
+          "raw_value": "Replace with the variable name",
+          "status": "reported",
+          "evidence_ids": ["EV003"]
+        },
+        "value": {
+          "raw_value": 250,
+          "normalized_value": 250,
+          "unit": "t",
+          "status": "reported",
+          "evidence_ids": ["EV003"]
+        },
+        "unit": {
+          "raw_value": "t",
+          "status": "reported",
+          "evidence_ids": ["EV003"]
+        }
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "EV001",
+      "document_sha256": "REPLACE_WITH_SOURCE_PDF_SHA256",
+      "page_number": 1,
+      "quote": "Replace with an exact short quote for study type.",
+      "section": "Methods",
+      "block_id": "REPLACE_WITH_BLOCK_ID_FROM_TRIAGE_INSPECT",
+      "locator_kind": "text_block"
+    },
+    {
+      "evidence_id": "EV002",
+      "document_sha256": "REPLACE_WITH_SOURCE_PDF_SHA256",
+      "page_number": 1,
+      "quote": "Replace with an exact short quote for study area.",
+      "section": "Study area",
+      "block_id": "REPLACE_WITH_BLOCK_ID_FROM_TRIAGE_INSPECT",
+      "locator_kind": "text_block"
+    },
+    {
+      "evidence_id": "EV003",
+      "document_sha256": "REPLACE_WITH_SOURCE_PDF_SHA256",
+      "page_number": 1,
+      "quote": "Replace with an exact short quote for the observation value and unit.",
+      "section": "Results",
+      "block_id": "REPLACE_WITH_BLOCK_ID_FROM_TRIAGE_INSPECT",
+      "locator_kind": "text_block"
+    }
+  ]
+}

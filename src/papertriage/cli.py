@@ -13,6 +13,8 @@ from pydantic import ValidationError
 
 from .demo import DemoRouter, create_pdfs
 from .engine import Engine, exact, resource
+from .extraction import ExtractionBundle, load_profile, validate_extraction
+from .ingestion.registry import DEFAULT_PARSER_REGISTRY
 from .models import LiteLLMRouter, Routing, load_yaml, validation_hint
 from .output import all_checks, digest_markdown, save_result
 from .schema import Anchor, EvidenceManifest
@@ -34,6 +36,16 @@ def _fail(message: str) -> None:
     raise typer.Exit(1)
 
 
+def _emit_json(content: str, out: Path | None) -> None:
+    if out is None:
+        typer.echo(content, nl=False)
+        return
+    with out.open("x", encoding="utf-8") as handle:
+        handle.write(content)
+        handle.write("\n")
+    typer.echo(str(out))
+
+
 @app.command()
 def init(
     project: Annotated[str, typer.Option(help="Project slug, for example coastal_monitoring.")],
@@ -53,33 +65,6 @@ def init(
     typer.echo(str(path))
 
 
-def _run_paths(paths: list[Path], engine: Engine, workspace: Path, refresh: bool) -> None:
-    if not paths:
-        _fail("No PDF files found.")
-    tiers: Counter[str] = Counter()
-    all_quotes = passed_quotes = failed = reused = 0
-    for path in paths:
-        try:
-            report, output_path, cached = save_result(workspace, engine, read_source(path), refresh)
-        except (ValueError, OSError, pymupdf.FileDataError) as error:
-            failed += 1
-            typer.echo(f"{path.name}: {error}", err=True)
-            continue
-        label = report.tier or "pending"
-        tiers[label] += 1
-        checks = all_checks(report)
-        all_quotes += len(checks)
-        passed_quotes += sum(exact(check) for check in checks)
-        reused += int(cached)
-        typer.echo(f"{label} {path.name} {'(cached) ' if cached else ''}-> {output_path}")
-    counts = " ".join(f"{tier}={tiers[tier]}" for tier in ("A", "B", "C", "D", "pending"))
-    typer.echo(
-        f"{counts} errors={failed} cached={reused} exact_quote_checks={passed_quotes}/{all_quotes}"
-    )
-    if failed:
-        raise typer.Exit(1)
-
-
 @app.command()
 def run(
     source: Annotated[Path, typer.Argument(help="A PDF file or a folder of PDFs.")],
@@ -88,13 +73,17 @@ def run(
     workspace: Workspace = Path("workspace"),
     prompts: Annotated[Path | None, typer.Option(help="Optional folder with screen.md and audit.md.")] = None,
     refresh: Annotated[bool, typer.Option(help="Run again and write a new report.")] = False,
+    parser: Annotated[str, typer.Option(help="Registered parser adapter name.")] = "pymupdf",
 ) -> None:
     """Evaluate a paper or batch against a project anchor."""
     try:
         if source.is_file() and source.suffix.lower() == ".pdf":
             paths = [source]
         elif source.is_dir():
-            paths = sorted(path for path in source.iterdir() if path.is_file() and path.suffix.lower() == ".pdf")
+            paths = sorted(
+                path for path in source.iterdir()
+                if path.is_file() and path.suffix.lower() == ".pdf"
+            )
         else:
             raise ValueError(f"expected a PDF or a PDF directory: {source}")
         card = load_yaml(anchor, Anchor)
@@ -102,7 +91,49 @@ def run(
         engine = Engine(card, router, prompts)
     except (ValueError, OSError) as error:
         _fail(str(error))
-    _run_paths(paths, engine, workspace, refresh)
+    _run_paths(paths, engine, workspace, refresh, parser_name=parser)
+
+
+@app.command()
+def inspect(
+    source: Annotated[Path, typer.Argument(help="A PDF file to parse into the RTPR document model.")],
+    parser: Annotated[str, typer.Option(help="Registered parser adapter name.")] = "pymupdf",
+    out: Annotated[Path | None, typer.Option(help="Write JSON to a new file.")] = None,
+) -> None:
+    """Parse a PDF and export page, block, table, figure-caption and quality metadata."""
+    try:
+        document = DEFAULT_PARSER_REGISTRY.parse(parser, source)
+        _emit_json(document.model_dump_json(indent=2), out)
+    except (ValueError, OSError, pymupdf.FileDataError, ValidationError) as error:
+        _fail(str(error))
+
+
+@app.command()
+def validate(
+    source: Annotated[Path, typer.Argument(help="The original PDF used for extraction.")],
+    extraction: Annotated[Path, typer.Argument(help="ExtractionBundle JSON file.")],
+    profile: Annotated[
+        Path,
+        typer.Option(help="Domain profile YAML."),
+    ] = Path("profiles/environmental_science/profile.yaml"),
+    parser: Annotated[str, typer.Option(help="Registered parser adapter name.")] = "pymupdf",
+    out: Annotated[Path | None, typer.Option(help="Write JSON to a new file.")] = None,
+) -> None:
+    """Validate extraction fields, source hashes, evidence references and PDF locators."""
+    try:
+        bundle = ExtractionBundle.model_validate_json(
+            extraction.read_text(encoding="utf-8-sig")
+        )
+        domain_profile = load_profile(profile)
+        document = DEFAULT_PARSER_REGISTRY.parse(parser, source)
+        report = validate_extraction(bundle, domain_profile, document)
+        _emit_json(report.model_dump_json(indent=2), out)
+    except ValidationError as error:
+        _fail(validation_hint(error))
+    except (ValueError, OSError, pymupdf.FileDataError) as error:
+        _fail(str(error))
+    if not report.valid:
+        raise typer.Exit(2)
 
 
 @app.command()
@@ -112,7 +143,9 @@ def verify(
 ) -> None:
     """Check quoted PDF excerpts offline without invoking a model."""
     try:
-        evidence = EvidenceManifest.model_validate_json(manifest.read_text(encoding="utf-8-sig"))
+        evidence = EvidenceManifest.model_validate_json(
+            manifest.read_text(encoding="utf-8-sig")
+        )
         paper = read_source(source)
     except ValidationError as error:
         _fail(validation_hint(error))
@@ -133,6 +166,43 @@ def verify(
     }, ensure_ascii=False, indent=2))
     if exact_count != len(checks):
         raise typer.Exit(2)
+
+
+def _run_paths(
+    paths: list[Path],
+    engine: Engine,
+    workspace: Path,
+    refresh: bool,
+    parser_name: str = "pymupdf",
+) -> None:
+    if not paths:
+        _fail("No PDF files found.")
+    tiers: Counter[str] = Counter()
+    all_quotes = passed_quotes = failed = reused = 0
+    for path in paths:
+        try:
+            report, output_path, cached = save_result(
+                workspace, engine, read_source(path, parser_name), refresh
+            )
+        except (ValueError, OSError, pymupdf.FileDataError) as error:
+            failed += 1
+            typer.echo(f"{path.name}: {error}", err=True)
+            continue
+        label = report.tier or "pending"
+        tiers[label] += 1
+        checks = all_checks(report)
+        all_quotes += len(checks)
+        passed_quotes += sum(exact(check) for check in checks)
+        reused += int(cached)
+        typer.echo(f"{label} {path.name} {'(cached) ' if cached else ''}-> {output_path}")
+    counts = " ".join(
+        f"{tier}={tiers[tier]}" for tier in ("A", "B", "C", "D", "pending")
+    )
+    typer.echo(
+        f"{counts} errors={failed} cached={reused} exact_quote_checks={passed_quotes}/{all_quotes}"
+    )
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()
