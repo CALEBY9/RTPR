@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "refactor/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install package and development dependencies
+        run: python -m pip install -e ".[test,dev]"
+      - name: Lint project-triage and document-evidence modules
+        run: >-
+          ruff check
+          src/papertriage/ingestion
+          src/papertriage/schema.py
+          src/papertriage/engine.py
+          src/papertriage/output.py
+          src/papertriage/source.py
+          src/papertriage/cli.py
+          src/papertriage/demo.py
+          tests/test_document_model.py
+          tests/test_triage.py
+      - name: Run tests
+        run: python -m pytest -q

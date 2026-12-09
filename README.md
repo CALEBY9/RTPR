@@ -1,12 +1,14 @@
 # Reverse Triage of Prior Research (RTPR)
 
-用在研课题的具体缺口筛选新论文，找出可验证的方法组件、能改变论证的视角和一个主引用位。输入是 YAML 锚点卡和 PDF，输出是可编辑的 Markdown 与结构化 JSON 分诊草稿。
+RTPR 是一个**在研项目驱动的文献分诊与科研经验迁移工具**。研究者提供当前项目的 Anchor Card 和新论文 PDF，RTPR 判断论文与项目的实质关系，提炼值得借鉴的研究经验，评估迁移条件，并提出可以验证的项目改进建议。
 
-## 30 秒看懂输出
+RTPR 的核心问题是：**这篇新论文能为当前项目带来什么增量价值？为什么值得借鉴？需要满足什么条件？下一步可以做什么？**
 
-在仓库根目录使用 Python 3.11 或更新版本。
+当前版本不包含自动文献发现、期刊监控或通用批量科研数据提取。论文由研究者提供，系统专注于项目相关性、经验提炼、迁移评估和证据核验。
 
-如果之前安装过 `papertriage`，请使用新的虚拟环境安装 `rtpr`，以免两个安装包共用同一个 `triage` 命令。
+## 30 秒快速开始
+
+使用 Python 3.11 或更新版本。
 
 ```powershell
 python -m venv .venv
@@ -15,70 +17,168 @@ python -m venv .venv
 .\.venv\Scripts\triage digest --anchor workspace/demo/anchor.yaml --workspace workspace/demo
 ```
 
-macOS 或 Linux 可将 `.\.venv\Scripts\` 换成 `.venv/bin/`。演示在本地生成 5 份合成 PDF，并使用预设模型返回值。待复核样例故意将原文覆盖率的 82 改为 92，用于检查相似文字是否被误放行。[快速阅读输出样例](examples/README.md)
+macOS 或 Linux 可将 `.\.venv\Scripts\` 换成 `.venv/bin/`。演示会生成 5 篇合成论文，并使用预设模型响应，不会调用外部 LLM。
 
-## 分诊实际论文
+## 分析真实论文
+
+安装模型依赖：
 
 ```powershell
 .\.venv\Scripts\python -m pip install -e ".[models]"
-.\.venv\Scripts\triage init --project coastal_monitoring
-# 编辑 anchors/coastal_monitoring.yaml 和 config/models.yaml
-.\.venv\Scripts\triage run ./workspace/inbox_pdfs --anchor ./anchors/coastal_monitoring.yaml
-.\.venv\Scripts\triage digest --anchor ./anchors/coastal_monitoring.yaml --since 2026-11-01
 ```
 
-`init` 复制可编辑的[合成课题锚点卡](src/papertriage/resources/anchor.yaml)。填入科学问题、可检验假设、数据与指标口径、稿件论证要求，以及 1–3 个最需要补足的缺口。排除规则使用独立编号。已有锚点卡会保留。
+创建项目锚点：
 
-`run` 接受单篇 PDF 或一个文件夹，按文件逐篇处理。默认使用 [Ollama 双模型配置](config/models.yaml)，需要启动相应模型服务。可用 `--models` 指定另一个 LiteLLM 路由配置，每个阶段单独设置模型、`response_mode` 和输入字符预算。兼容模式为 `schema`、`json` 和 `prompt`，三种模式均在本地校验返回结构。凭据通过 provider 的环境变量或配置中的 `api_key_env` 读取。使用远程模型时，锚点卡和选取的 PDF 文本会发送到所配端点。[LiteLLM 结构化输出文档](https://docs.litellm.ai/docs/completion/json_mode)
+```powershell
+.\.venv\Scripts\triage init --project marine_systems
+```
 
-可用 `--prompts DIR` 指定自定义的 `screen.md` 和 `audit.md`。默认提示词见 [初筛](src/papertriage/resources/screen.md)和 [深审](src/papertriage/resources/audit.md)。
+编辑 `anchors/marine_systems.yaml` 和 `config/models.yaml`，然后运行：
 
-## 网页版 ChatGPT 草稿与本地核验
+```powershell
+.\.venv\Scripts\triage run ./papers --anchor ./anchors/marine_systems.yaml
+.\.venv\Scripts\triage digest --anchor ./anchors/marine_systems.yaml
+```
 
-将填好的锚点卡和论文 PDF 附到 ChatGPT 对话，使用[分诊提示词](examples/README.md#网页版-chatgpt-示例)。如工作区支持 Skills，可将提示词保存为 RTPR Skill。网页分析给出分诊草稿及 `quotes.json`，可用同一份 PDF 离线核对原文和页码。[ChatGPT Skills 说明](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
+`run` 接受单篇 PDF 或一个文件夹中的 PDF。默认使用 [Ollama 双模型配置](config/models.yaml)，需要启动对应模型服务。可用 `--models` 指定 LiteLLM 路由配置。使用远程模型时，Anchor Card 和选取的 PDF 文本会发送到所配置的端点；请先核对数据使用权限。
+
+## 核心工作流
+
+```mermaid
+flowchart TD
+    A["Anchor Card：在研项目、缺口、待决策事项"] --> B["提供新论文 PDF"]
+    B --> C["Screen：初步相关性与明确排除规则"]
+    C -->|明确命中排除规则且原文核验通过| D["D：归档备查"]
+    C -->|其他情况| E["Audit：项目相关性深审"]
+    E --> F["科研经验提炼"]
+    F --> G["迁移条件与适用边界评估"]
+    G --> H["Evidence：原文与页码核验"]
+    H -->|证据和项目匹配通过| I["A / B / C 建议"]
+    H -->|证据或迁移判断不足| J["Pending：人工复核"]
+    I --> K["研究者决定采纳、调整、验证或拒绝"]
+```
+
+### 1. Anchor Card：让系统理解当前项目
+
+`init` 创建可编辑的[项目锚点示例](src/papertriage/resources/anchor.yaml)。核心内容包括：
+
+- `core_research_question`：当前项目的科学问题。
+- `hypothesis`：研究假设。
+- `current_pipeline`：数据粒度、目标变量、核心方法、评价指标和约束。
+- `top_vulnerabilities`：1 至 3 个最需要解决的研究缺口，使用稳定 ID。
+- `open_decisions`：当前尚未决定的方法、验证设计或论证问题。
+- `project_stage`：项目所处阶段。
+- `transfer_context`：判断经验迁移时必须考虑的研究对象、尺度、数据和资源条件。
+- `exclusion_rules`：有明确依据的排除规则。
+
+Anchor Card 应描述当前真实项目。不要把宽泛的学科关键词当成研究缺口。
+
+### 2. 项目相关性识别
+
+RTPR 不以关键词相似度直接决定论文价值。深度审查会判断论文与项目之间的关系：
+
+| 关系 | 含义 |
+| --- | --- |
+| direct_gap_evidence | 直接回应一个已定义的项目缺口 |
+| transferable_method | 提供可能迁移的方法或验证设计 |
+| counter_evidence | 挑战项目假设或现有解释 |
+| conceptual_framing | 提供有用的理论、机制或研究视角 |
+| citation_support | 支持当前手稿中的具体论点或方法 |
+| contextual_background | 提供背景信息，但不直接改变项目 |
+| irrelevant | 与当前项目没有实质关联 |
+| uncertain | 现有证据不足以判断 |
+
+同时评价六个维度：问题匹配、研究情境匹配、方法可迁移性、证据强度、可执行性和增量价值。每个判断都应给出理由和原文证据。
+
+### 3. 科研经验提炼与迁移评估
+
+方法经验需要明确回答：
+
+1. 原论文试图解决什么问题，采用了什么具体方法组件？
+2. 原论文的数据、对象、空间和时间尺度是什么？
+3. 它对应当前项目的哪个具体缺口？
+4. 为什么可能改善当前项目？
+5. 需要做哪些调整？什么条件下会失效？
+6. 如何设计一个最小对照或验证实验？
+
+迁移类型包括：
+
+- `direct`：目标项目条件与原研究接近，可以直接借鉴。
+- `adaptable`：经过明确调整后可以借鉴。
+- `mechanism_only`：具体方法不适用，但底层机制或设计原则值得借鉴。
+- `non_transferable`：关键条件差异过大，不建议迁移。
+- `unknown`：证据不足。
+
+模型不能因为某个方法新颖或在原论文中有效，就自动认定它适合当前项目。
+
+### 4. A/B/C/D 分流
+
+| 分流 | 对项目的意义 | 主要产出 |
+| --- | --- | --- |
+| A | 有方法或验证经验可以改善明确的项目缺口 | 迁移条件、必要调整、失效条件和最小验证方案 |
+| B | 新视角、局限或冲突证据可能改变研究解释 | 论证调整和讨论建议 |
+| C | 论文支持当前手稿中的具体论点 | 一个主引用位、待复核落句和适用条件 |
+| D | 有具体依据表明研究范围或贡献不匹配 | 排除规则和原文证据 |
+| Pending | 证据、相关性或迁移条件不足 | 待人工复核事项 |
+
+A 类必须对应 Anchor Card 中真实存在的缺口，且方法有可行的迁移路径和最小验证方案。B 类必须能改变或限定当前论证。C 类必须支持具体论点，不能仅凭主题相似推荐引用。
+
+### 5. 证据核验
+
+RTPR 保留文档解析与证据门控能力：
+
+- PDF SHA-256、物理页码和解析器版本。
+- 文本块 ID、阅读顺序和 bbox 坐标。
+- 可识别表格的行列与单元格定位。
+- 原文引文与模型实际接收片段核验。
+- 数值、负号、小数、单位和比较符号的保留。
+
+查看 PDF 解析结构：
+
+```powershell
+.\.venv\Scripts\triage inspect paper.pdf --out document.json
+```
+
+核验网页分析草稿中的引文：
 
 ```powershell
 .\.venv\Scripts\triage verify paper.pdf quotes.json
 ```
 
-`verify` 输出 PDF 的 SHA-256、核验规则版本和每条引文的状态。全部精确命中时返回退出码 0，有任何引文未通过时返回 2，输入或读取失败时返回 1。证据类型、科学推论和分流适用性仍需人工复核。
+指定页的精确文本命中，只能证明引用文字存在于该位置。它不能单独证明模型对研究结果的解释正确，也不能证明该经验适用于当前项目。研究者仍需检查图表、方法假设、证据类型、因果强度和迁移边界。
 
-## 分流与证据
+扫描 PDF 需要先做 OCR。复杂双栏、公式、图件和难以恢复的表格仍需检查原始页面。
 
-```mermaid
-flowchart LR
-    A["锚点卡与本地 PDF"] --> S["两级模型初筛"]
-    S -->|规则编号有效且引文命中指定页及初筛片段| D["D 归档备查"]
-    S -->|其余| T["方法、视角、引用三维深审"]
-    T --> V["Schema 校验与逐页回查"]
-    V -->|定级引文和主资产通过| R["A / B / C / D 报告草稿"]
-    V -->|关键证据不足| P["待复核报告"]
-    R --> G["汇总 A/B 候选动作"]
-```
+### 6. 报告与行动汇总
 
-| 分流 | 对课题的操作 |
-| --- | --- |
-| A | 指向锚点卡内的缺口，提出最小方法组件或验证对照 |
-| B | 提取立意、局限或冲突，起草引言或讨论改写 |
-| C | 指定一个主引用位，提供待复核落句与适用条件 |
-| D | 记录排除规则或贡献不匹配的依据 |
-| 待复核 | 补查关键引文、指定页或课题缺口编号 |
+单篇报告输出 Markdown 和 JSON，包含项目相关性、方法经验、迁移判断、视角、引用位、证据核验和待复核事项。
 
-- 引文限 25 个非汉字词和 40 个汉字。页码按 PDF 文件物理顺序从 1 开始。精确核验要求引文出现在指定页的单个文本块内，并保留数值的负号、小数、阈值比较符或科学记数法。允许空白和常见排版连字归一化。
-- `run` 的引文还必须出现在相应模型阶段收到的片段内。指定页有原文但超出模型输入时保留提示。初筛转入深审，深审的主证据则进入待复核。
-- 模型标注实测、模拟、二手转引、理论或未知，并给出推论强度。人工复核包括图表细节、量值口径、证据类型、因果强度和引文是否支持所写主张。
-- 当前版本提取 PDF 文本与可识别的图表标题。扫描件需要先做 OCR。复杂双栏、图表与公式仍需看原页，报告会列出无可提取文本的页。
-- `run` 末行的 `exact_quote_checks` 以本次输出或复用的报告内的引文检查条目为分母。同一引文用于定级和资产时计两条。批次遇到读取或模型错误会继续处理其他文件，并返回非零退出码。
-- 通过证据门控且所有引文精确命中的报告可复用。缓存身份包含 PDF 内容、锚点卡、模型配置、提示词和引擎版本。`--refresh` 重新请求模型并写出新报告。改变模型别名背后的版本时也可用该选项。
-- `digest` 按当前锚点版本和 PDF 内容汇总最新报告。`--since` 使用运行日期（UTC）。输出包含 A/B 候选动作，可用 `--out` 写到新 Markdown 文件。早于 v0.1.2 的报告保留在原处，在汇总中计入待复核。
-
-## 开发与版本范围
+`digest` 汇总当前 Anchor Card 下最新的 A/B 候选行动：
 
 ```powershell
-.\.venv\Scripts\python -m pip install -e ".[test]"
+.\.venv\Scripts\triage digest --anchor ./anchors/marine_systems.yaml --workspace ./workspace --out ./workspace/project_actions.md
+```
+
+Digest 是候选行动清单，研究者需要决定采纳、调整、开展验证或拒绝。人工决策不应覆盖原始模型输出。
+
+## 文档解析架构
+
+v0.2 的 `DocumentModel` 和 Parser Adapter 为证据定位服务。当前内置 PyMuPDF 适配器，保留页面、文本块、坐标、表格单元格、图注和页面解析质量信息。
+
+Parser Registry 为未来替换或扩展解析后端提供接口。当前版本不内置 MinerU、GROBID、Docling 或 OCR 服务。应先通过真实论文样本比较解析质量，再决定是否增加额外依赖。
+
+## 开发与测试
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[test,dev]"
+.\.venv\Scripts\ruff check src/papertriage tests
 .\.venv\Scripts\python -m pytest
 ```
 
-v0.1 提供单机 PDF 分诊、分页引文门控、报告复用和 A/B 行动汇总。后续版本计划加入高保真解析、知识库去重、Zotero 桥接及定期追踪。真实性能验收需要按课题维护的真实 PDF、人工分流基准和固定模型配置。
+架构说明见 [ARCHITECTURE](docs/ARCHITECTURE.md)，经验卡与迁移规则见 [RESEARCH_EXPERIENCE](docs/RESEARCH_EXPERIENCE.md)，证据边界见 [EVIDENCE_POLICY](docs/EVIDENCE_POLICY.md)。
 
-项目源码使用 [MIT](LICENSE)。PDF 解析依赖的发布许可见 [PyMuPDF 许可说明](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright)。
+## 当前版本范围
+
+v0.2 聚焦项目驱动的文献分诊、相关性识别、科研经验提炼、迁移评估和证据定位。当前不包含自动文献发现、期刊监控、自动抓取或通用批量数据提取。后续功能必须证明能提升项目相关性判断或经验迁移质量，才应进入核心工作流。
+
+项目源码使用 [MIT](LICENSE)。PDF 解析依赖的许可见 [PyMuPDF 许可说明](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright)。

@@ -4,6 +4,16 @@ target_journals: []
 target_argument_style: State the observation gap and compare validation designs.
 core_research_question: How stable are coastal habitat estimates at sites omitted from calibration?
 hypothesis: Spatial blocking reveals optimism in randomly split validation.
+project_stage: validation
+open_decisions:
+  - id: O1
+    description: Should final validation hold out complete monitoring stations or use random observation splits?
+  - id: O2
+    description: What spatial scale should define an independent validation block?
+transfer_context:
+  - Site-level observations across coastal monitoring stations.
+  - The intended model use includes predictions at stations not used for calibration.
+  - Validation must preserve station independence and report uncertainty.
 current_pipeline:
   data_granularity: Site-level observations across coastal monitoring stations
   target_variable: Observed habitat occupancy
