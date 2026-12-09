@@ -229,8 +229,8 @@ class Source:
         return snippets
 
 
-def read_source(pdf: Path) -> Source:
-    document = DEFAULT_PARSER_REGISTRY.parse("pymupdf", pdf)
+def read_source(pdf: Path, parser_name: str = "pymupdf") -> Source:
+    document = DEFAULT_PARSER_REGISTRY.parse(parser_name, pdf)
     pages = tuple(
         tuple(block.text for block in page.blocks)
         + tuple(

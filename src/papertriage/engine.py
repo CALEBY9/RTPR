@@ -40,6 +40,17 @@ class Engine:
             VERIFICATION_POLICY,
         )))
 
+    def fingerprint_for(self, source: Source) -> str:
+        document = source.document
+        if document is None:
+            return self.fingerprint
+        return digest("|".join((
+            self.fingerprint,
+            document.schema_version,
+            document.parser_name,
+            document.parser_version,
+        )))
+
     def run(self, source: Source) -> Report:
         verifier = Verifier(source)
         payload = {"anchor": self.anchor.model_dump(mode="json")}
@@ -77,11 +88,22 @@ class Engine:
             notes.append("分流待复核。请检查定级引文、主资产定位或缺口编号。")
         if source.blank_pages:
             notes.append("部分 PDF 页缺少可提取文本，可能影响审计覆盖。")
+        if source.document is not None:
+            if source.document.warnings:
+                notes.extend(source.document.warnings)
+            review_pages = [
+                page.page_number for page in source.document.pages
+                if page.quality.status == "review_required"
+            ]
+            if review_pages:
+                notes.append(
+                    "以下页面存在解析警告，需检查原 PDF：" + ", ".join(map(str, review_pages))
+                )
         return Report(
             version="0.1", created_at=datetime.now(UTC), project_id=self.anchor.project_id,
             anchor_digest=self.anchor_digest, source_file=source.name, source_sha256=source.sha256,
             page_count=len(source.pages), blank_pages=source.blank_pages, source_title=source.title,
-            engine_version=self.engine_version, cache_fingerprint=self.fingerprint,
+            engine_version=self.engine_version, cache_fingerprint=self.fingerprint_for(source),
             screen_model=self.router.config.screen.model, audit_model=self.router.config.audit.model,
             config_digest=self.config_digest,
             screen_prompt_digest=self.prompt_digests["screen"],

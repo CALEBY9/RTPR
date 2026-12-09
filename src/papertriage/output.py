@@ -131,14 +131,15 @@ def current_tier(report: Report, anchor: Anchor) -> Tier | None:
 def save_result(root: Path, engine: Engine, source: Source, refresh: bool) -> tuple[Report, Path, bool]:
     folder = root / "reports" / f"project-{engine.anchor.project_id}"
     folder.mkdir(parents=True, exist_ok=True)
-    prefix = f"{source.sha256[:16]}-{engine.fingerprint[:16]}"
+    fingerprint = engine.fingerprint_for(source)
+    prefix = f"{source.sha256[:16]}-{fingerprint[:16]}"
     if not refresh:
         for path in sorted(folder.glob(f"{prefix}-*.json"), reverse=True):
             report = load_report(path)
             if (
                 report is None
                 or report.source_sha256 != source.sha256
-                or report.cache_fingerprint != engine.fingerprint
+                or report.cache_fingerprint != fingerprint
             ):
                 continue
             if (

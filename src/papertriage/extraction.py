@@ -1,11 +1,11 @@
-# ruff: noqa: I001
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import Field, model_validator
+
+import yaml
 
 from .ingestion.document import BoundingBox, DocumentModel
 from .schema import Record
