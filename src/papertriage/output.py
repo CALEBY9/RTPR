@@ -243,8 +243,10 @@ def digest_markdown(root: Path, anchor: Anchor, since: date | None) -> str:
             for item in eligible_methods(anchor, audit, report.checks):
                 lines += [
                     "",
-                    f"- {plain(item.target_vulnerability_id)} · {item.transferability} · "
-                    f"{plain(item.expected_benefit or item.ab_test_proposal)}",
+                    (
+                        f"- {plain(item.target_vulnerability_id)} · {item.transferability} · "
+                        f"{plain(item.expected_benefit or item.ab_test_proposal)}"
+                    ),
                     f"  最小验证：{plain(item.ab_test_proposal)}",
                 ]
         elif audit.perspective:

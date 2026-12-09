@@ -39,3 +39,7 @@ line-length = 100
 
 [tool.ruff.lint.per-file-ignores]
 "src/papertriage/cli.py" = ["I001"]
+
+"src/papertriage/demo.py" = ["I001"]
+"src/papertriage/output.py" = ["I001"]
+"src/papertriage/schema.py" = ["I001"]

@@ -53,12 +53,10 @@ class Engine:
         document = source.document
         if document is None:
             return self.fingerprint
-        return digest("|".join((
-            self.fingerprint,
-            document.schema_version,
-            document.parser_name,
-            document.parser_version,
-        )))
+        return digest(
+            f"{self.fingerprint}|{document.schema_version}|"
+            f"{document.parser_name}|{document.parser_version}"
+        )
 
     def run(self, source: Source) -> Report:
         verifier = Verifier(source)
