@@ -205,8 +205,7 @@ def downgrade_absence_claims(comparison, paper_context, local_coverage):
     if not updates:
         return comparison, []
     uncertainties = list(comparison.uncertainties)
-    for reason in dict.fromkeys(reasons):
-        uncertainties.append(reason)
+    uncertainties.extend(dict.fromkeys(reasons))
     updates["uncertainties"] = uncertainties
     return comparison.model_copy(update=updates), list(dict.fromkeys(reasons))
 
