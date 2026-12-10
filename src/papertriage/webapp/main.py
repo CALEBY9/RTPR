@@ -94,9 +94,9 @@ def create_app(service_factory=None) -> FastAPI:
     @application.post("/api/analyze")
     async def analyze(
         instruction: str = Form(...),
-        target_pdf: UploadFile | None = File(default=None),
-        local_files: list[UploadFile] | None = File(default=None),
-        anchor_file: UploadFile | None = File(default=None),
+        target_pdf: UploadFile | None = File(default=None),  # noqa: B008
+        local_files: list[UploadFile] | None = File(default=None),  # noqa: B008
+        anchor_file: UploadFile | None = File(default=None),  # noqa: B008
         local_paths: str = Form(default="[]"),
     ):
         target_name = target_pdf.filename if target_pdf else None

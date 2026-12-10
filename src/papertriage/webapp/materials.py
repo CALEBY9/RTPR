@@ -5,11 +5,13 @@ import hashlib
 import io
 import json
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable
 from unicodedata import normalize
 from xml.etree import ElementTree
+
+import pymupdf
 
 
 SUPPORTED_EXTENSIONS = {
@@ -113,8 +115,9 @@ def _extract_docx(name: str, source_id: str, content: bytes) -> list[MaterialExc
 def _extract_xlsx(name: str, source_id: str, content: bytes) -> list[MaterialExcerpt]:
     try:
         from openpyxl import load_workbook
+        from openpyxl.utils.exceptions import InvalidFileException
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    except Exception:
+    except (ImportError, InvalidFileException, OSError, ValueError, KeyError, zipfile.BadZipFile):
         raise MaterialError("local_document_unreadable", f"{name} 不是可读取的 XLSX 文件。") from None
 
     excerpts: list[MaterialExcerpt] = []
@@ -189,7 +192,7 @@ def _extract_pdf(name: str, source_id: str, content: bytes) -> list[MaterialExce
             path = Path(directory) / "source.pdf"
             path.write_bytes(content)
             source = read_source(path)
-    except Exception as error:
+    except (OSError, ValueError, RuntimeError, pymupdf.FileDataError) as error:
         raise MaterialError(
             "local_pdf_unreadable",
             f"本地研究 PDF {name} 无法解析（{type(error).__name__}）。请检查文件或先进行 OCR。",

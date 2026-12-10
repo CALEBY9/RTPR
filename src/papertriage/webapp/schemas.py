@@ -36,13 +36,17 @@ class DimensionComparison(Record):
 
     @model_validator(mode="after")
     def evidence_for_comparison(self):
-        if self.status in {"difference_found", "overlap", "complementary"}:
-            if not self.paper_evidence or not self.local_evidence:
+        if (
+            self.status in {"difference_found", "overlap", "complementary"}
+            and (not self.paper_evidence or not self.local_evidence)
+        ):
                 raise ValueError(
                     "a substantive comparison requires both paper and local-project evidence"
                 )
-        if self.status in {"not_in_local_material", "not_reported_in_paper", "insufficient_evidence"}:
-            if self.project_implication.strip() == "":
+        if (
+            self.status in {"not_in_local_material", "not_reported_in_paper", "insufficient_evidence"}
+            and not self.project_implication.strip()
+        ):
                 raise ValueError("an evidence-limited comparison must explain the limitation")
         return self
 

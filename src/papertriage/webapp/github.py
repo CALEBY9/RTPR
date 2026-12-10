@@ -4,7 +4,7 @@ import base64
 import importlib.metadata
 import tomllib
 from dataclasses import dataclass
-from typing import Callable
+from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen

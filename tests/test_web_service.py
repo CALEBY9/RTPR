@@ -141,11 +141,11 @@ def make_target_pdf(tmp_path: Path) -> bytes:
 
 def local_project_text() -> bytes:
     return (
-        "# Current project\n"
-        "The project estimates coastal habitat distribution across monitoring stations.\n"
-        "Data are site-level observations from coastal monitoring stations.\n"
-        "Current validation randomly splits observations into training and test sets.\n"
-    ).encode("utf-8")
+        b"# Current project\n"
+        b"The project estimates coastal habitat distribution across monitoring stations.\n"
+        b"Data are site-level observations from coastal monitoring stations.\n"
+        b"Current validation randomly splits observations into training and test sets.\n"
+    )
 
 
 def make_service(router=None, github=None):

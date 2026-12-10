@@ -49,3 +49,6 @@ line-length = 100
 "src/papertriage/demo.py" = ["I001"]
 "src/papertriage/output.py" = ["I001"]
 "src/papertriage/schema.py" = ["I001"]
+
+"src/papertriage/webapp/*.py" = ["I001"]
+"tests/test_web_instruction.py" = ["I001"]

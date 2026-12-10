@@ -37,11 +37,11 @@ _ANALYSIS_PATTERN = re.compile(
     re.DOTALL,
 )
 _SUFFIX_PATTERNS = (
-    r"\s*对(?:我们|我|当前|本项目|在研项目|本研究)(?:的)?"
-    r"(?:研究|项目)?(?:有什么|有何|的)?(?:有用内容|帮助|价值|借鉴价值|参考价值|启发|作用|差异|关联).*$",
+    (r"\s*对(?:我们|我|当前|本项目|在研项目|本研究)(?:的)?"
+     r"(?:研究|项目)?(?:有什么|有何|的)?(?:有用内容|帮助|价值|借鉴价值|参考价值|启发|作用|差异|关联).*$"),
     r"\s*该(?:篇)?(?:文章|论文|研究)对(?:我们|我|当前|本项目|在研项目).*$",
-    r"\s*与(?:我们|我|当前|本项目|在研项目)(?:的)?(?:研究|项目)?"
-    r"(?:有什么|有何)?(?:关联|差异|关系|契合度).*$",
+    (r"\s*与(?:我们|我|当前|本项目|在研项目)(?:的)?(?:研究|项目)?"
+     r"(?:有什么|有何)?(?:关联|差异|关系|契合度).*$"),
     r"\s*(?:对我们研究的有用内容|对我们研究的借鉴价值|对当前项目的借鉴价值).*$",
     r"\s*(?:的有用内容|的借鉴价值|的参考价值|对我们有什么帮助).*$",
 )
@@ -69,8 +69,7 @@ def parse_github_repository_url(value: str) -> GitHubRepository:
             "目前只接受 GitHub 仓库根地址，例如 https://github.com/CALEBY9/RTPR。",
         )
     owner, repository = parts
-    if repository.endswith(".git"):
-        repository = repository[:-4]
+    repository = repository.removesuffix(".git")
     if not _REPO_PART.fullmatch(owner) or not _REPO_PART.fullmatch(repository):
         raise InstructionError("invalid_repository_url", "GitHub 用户名或仓库名包含无效字符。")
     if owner in {".", ".."} or repository in {".", ".."}:

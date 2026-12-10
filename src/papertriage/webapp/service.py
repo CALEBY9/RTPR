@@ -5,7 +5,7 @@ import re
 import tempfile
 from importlib.resources import files
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 import yaml
 from pydantic import ValidationError
@@ -62,7 +62,7 @@ def find_anchor(materials: list[LocalMaterial]) -> Anchor | None:
         try:
             payload = yaml.safe_load(material.text)
             if not isinstance(payload, dict):
-                raise ValueError("YAML 根节点必须是对象。")
+                raise TypeError("YAML 根节点必须是对象。")
             return Anchor.model_validate(payload)
         except (yaml.YAMLError, ValidationError, ValueError) as error:
             raise AnalysisError("anchor_invalid", f"本地 Anchor Card {material.name} 无法验证：{error}") from None
@@ -407,7 +407,7 @@ class AnalysisService:
             router = self.router_factory()
         except AnalysisError:
             raise
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             raise AnalysisError(
                 "models_unavailable",
                 f"模型服务或配置无法初始化（{type(error).__name__}）。请检查 config/models.yaml 和模型服务状态。",
@@ -479,7 +479,7 @@ class AnalysisService:
             raise
         except (ValueError, OSError, ValidationError) as error:
             raise AnalysisError("analysis_execution_failed", f"RTPR 分析执行失败：{error}", 502) from None
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             raise AnalysisError(
                 "analysis_execution_failed",
                 f"RTPR 分析执行失败（{type(error).__name__}）。请检查模型服务、PDF 和本地配置。",
