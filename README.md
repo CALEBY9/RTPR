@@ -182,3 +182,69 @@ Parser Registry 为未来替换或扩展解析后端提供接口。当前版本�
 v0.2 聚焦项目驱动的文献分诊、相关性识别、科研经验提炼、迁移评估和证据定位。当前不包含自动文献发现、期刊监控、自动抓取或通用批量数据提取。后续功能必须证明能提升项目相关性判断或经验迁移质量，才应进入核心工作流。
 
 项目源码使用 [MIT](LICENSE)。PDF 解析依赖的许可见 [PyMuPDF 许可说明](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright)。
+
+
+## 本地网页研究分析工作台（v0.3.0）
+
+RTPR 增加了本机运行的 Web 工作台。用户可输入自然语言指令，例如：
+
+~~~text
+调用 https://github.com/CALEBY9/RTPR，分析 LitMOF: An LLM Multi-Agent for Literature-Validated Metal-Organic Frameworks Database Correction and Expansion 对我们研究的有用内容
+~~~
+
+工作台解析一个 GitHub 仓库地址和一个明确分析对象，检查仓库的 RTPR 功能接口，调用本机安装的 RTPR 引擎，再将目标论文与研究者主动提供的本地材料对照。
+
+### 启动方式
+
+在仓库根目录安装 Web 和模型依赖：
+
+~~~powershell
+python -m pip install -e ".[web,models]"
+triage web
+~~~
+
+默认访问 http://127.0.0.1:8765。可选配置本机研究目录：
+
+~~~powershell
+triage web --research-root "D:/Research/MyProject"
+~~~
+
+服务只允许绑定 localhost/loopback。未配置研究目录时，可直接通过浏览器上传文件或选择整个研究文件夹。
+
+### 分析流程
+
+1. 输入 GitHub 项目地址和具体论文标题、DOI 或研究对象。
+2. 上传待分析论文 PDF。标题或 DOI 本身无法代替原文，RTPR 需要 PDF 进行页码与引文核验。
+3. 上传当前手稿、研究方案、项目申请书、数据字典、方法说明、代码或 Notebook 等本地材料。
+4. 可选上传现有 Anchor Card YAML。未上传时，系统会尝试从本地材料生成草稿，未经研究者确认的分诊等级保持 Pending。
+5. 输出创新性、数据、方法三方面的对比，并给出有证据支持的借鉴经验、适用条件、局限、落地步骤和最小验证方案。
+
+支持 PDF、DOCX、XLSX、Markdown、TXT、CSV、TSV、YAML、JSON、Python/R 代码和 Jupyter Notebook。单文件上限 25 MB，本次本地研究材料总量上限 100 MB，最多 40 个文件。
+
+### GitHub 调用与安全边界
+
+- 通过 GitHub API 只读检查仓库元数据、README、项目配置、核心引擎、Schema 和分析提示词。
+- 要求远程仓库具备 RTPR Anchor Card、Screen/Audit 和经验迁移接口。
+- 不执行从 GitHub 下载的任意远程代码。分析由本机安装的 RTPR 引擎完成，并检查本地包与远程仓库版本。
+- 公共仓库无需 Token。私有仓库可使用只读权限的 GITHUB_TOKEN。
+- RTPR_MODELS_FILE 可指定模型路由配置，默认读取 config/models.yaml。
+
+### 证据与隐私
+
+- 浏览器只能读取用户主动选择或上传的文件；本地目录读取限制在启动时配置的 RTPR_RESEARCH_ROOT。
+- 文件在本次请求流程中处理。论文和本地材料的相关文本会发送到 config/models.yaml 指定的模型端点。敏感研究材料建议使用本地模型服务。
+- 每条可执行借鉴建议都必须同时引用论文证据和本地项目证据。论文引文核验物理页码与模型上下文，本地引文核验文件来源、名称、定位和实际文本。
+- 借鉴建议必须关联 Anchor Card 中真实存在的缺口 ID 或开放决策 ID。模型生成的虚构编号会导致该建议被移除。
+- 若上下文或解析片段被截断，系统会显示截断信息。未输入模型的材料不能被当作“研究中不存在”。
+- 上传 PDF 与指令中的标题不匹配时，借鉴结论会被抑制。DOI/URL 无法仅凭标题自动确认时会要求人工复核。
+- 自动生成的 Anchor Card 未经研究者确认时，分析状态保持待复核。
+
+完整接口、运行时序和安全边界见 [docs/WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md)。
+
+### 测试
+
+~~~powershell
+python -m pip install -e ".[test,dev,web]"
+ruff check src/papertriage/webapp tests/test_web_instruction.py tests/test_web_github.py tests/test_web_materials.py tests/test_web_service.py tests/test_web_api.py
+python -m pytest -q
+~~~

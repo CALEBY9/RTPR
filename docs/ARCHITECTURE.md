@@ -49,3 +49,14 @@ Exact quote verification establishes lexical source location, not semantic claim
 ## Scope exclusions
 
 This release does not include automated literature discovery, journal monitoring, web crawling, general-purpose multi-field extraction, or a generic scientific database. Those capabilities are outside RTPR's core product workflow.
+
+
+## Local web research-analysis workbench
+
+The optional FastAPI workbench parses one GitHub repository URL and one explicit analysis target, validates the remote RTPR project contract through read-only GitHub API calls, and invokes the locally installed RTPR Engine. It never executes arbitrary code fetched from GitHub.
+
+The workflow loads a researcher-supplied target PDF and local project materials, uses a supplied Anchor Card or generates an explicitly unconfirmed draft, runs the existing Screen/Audit engine, compares innovation/data/methods, verifies paper and local evidence, validates every insight against a real Anchor Card gap or open-decision ID, and renders JSON plus Markdown.
+
+Browser uploads are request-scoped. Optional server-side directory access is confined to RTPR_RESEARCH_ROOT. The server binds only to localhost/loopback. Paper and local excerpts are sent to the configured model endpoint; users should use a local model for confidential materials.
+
+Paper quotes must occur on the declared physical PDF page and in the model context. Local quotes must occur in the exact source ID, filename and locator supplied to the model. Context/parser truncation is surfaced; omitted material is not evidence of absence. If the uploaded PDF does not match the requested title, borrowing conclusions are suppressed. DOI/URL targets require manual identity confirmation. A generated Anchor Card remains unconfirmed and its triage tier remains Pending until researcher review.
