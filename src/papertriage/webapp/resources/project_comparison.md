@@ -33,7 +33,7 @@ Every substantive comparison must cite both:
 
 For paper evidence, preserve signs, numbers, units, comparison operators, and decimal precision. Each quote must be at most 25 non-Han words and 40 Han characters.
 
-For local evidence, quote only text present in the provided local excerpts. source_id must be copied exactly. locator must identify the excerpt's supplied locator. Never invent a filename, page, line number, or locator.
+For local evidence, quote only text present in the provided local excerpts. source_id, source_name and locator must be copied exactly from the supplied material payload. Never invent a filename, page, line number, or locator.
 
 Each borrowable insight must have both paper_evidence and local_evidence. It must state:
 - the exact paper contribution;

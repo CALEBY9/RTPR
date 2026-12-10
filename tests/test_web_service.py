@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pymupdf
 import pytest
 
 from papertriage.demo import DemoRouter, create_pdfs
 from papertriage.engine import resource
+from papertriage.source import read_source
 from papertriage.schema import Anchor, Evidence
 from papertriage.webapp.github import GitHubProjectError, ProjectDescriptor
 from papertriage.webapp.schemas import (
@@ -14,7 +16,7 @@ from papertriage.webapp.schemas import (
     LocalEvidence,
     ResearchComparison,
 )
-from papertriage.webapp.service import AnalysisError, AnalysisService
+from papertriage.webapp.service import AnalysisError, AnalysisService, target_pdf_identity
 
 
 class FakeGitHub:
@@ -359,3 +361,14 @@ def test_unknown_anchor_gap_id_removes_borrowable_insight(tmp_path):
     assert result["target_validation"]["status"] == "needs_review"
     assert result["target_validation"]["rejected_insights"][0]["unknown_gap_ids"] == ["V999"]
     assert result["status"] == "needs_review"
+
+
+def test_pdf_filename_alone_cannot_confirm_analysis_target(tmp_path):
+    path = tmp_path / "Spatial holdout.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((72, 72), "A completely different scientific article")
+        path.write_bytes(pdf.tobytes())
+
+    source = read_source(path)
+    assert target_pdf_identity("Spatial holdout", source) != "matched"

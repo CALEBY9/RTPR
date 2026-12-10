@@ -176,7 +176,9 @@ def target_pdf_identity(target: str, source: Source) -> str:
     if re.search(r"(?:doi\s*:\s*|https?://)", target, re.IGNORECASE):
         return "not_verifiable"
     first_page = " ".join(source.pages[0]) if source.pages else ""
-    haystack = f"{source.title} {first_page}".casefold()
+    filename_stem = Path(source.name).stem.casefold()
+    metadata_title = "" if source.title.casefold() == filename_stem else source.title
+    haystack = f"{metadata_title} {first_page}".casefold()
     normalized_target = " ".join(target.casefold().split())
     if normalized_target and normalized_target in haystack:
         return "matched"
