@@ -116,8 +116,14 @@ def _extract_xlsx(name: str, source_id: str, content: bytes) -> list[MaterialExc
     try:
         from openpyxl import load_workbook
         from openpyxl.utils.exceptions import InvalidFileException
+    except ImportError:
+        raise MaterialError(
+            "xlsx_support_unavailable",
+            "读取 XLSX 需要安装 Web 扩展依赖：pip install \".[web]\"。",
+        ) from None
+    try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    except (ImportError, InvalidFileException, OSError, ValueError, KeyError, zipfile.BadZipFile):
+    except (InvalidFileException, OSError, ValueError, KeyError, zipfile.BadZipFile):
         raise MaterialError("local_document_unreadable", f"{name} 不是可读取的 XLSX 文件。") from None
 
     excerpts: list[MaterialExcerpt] = []

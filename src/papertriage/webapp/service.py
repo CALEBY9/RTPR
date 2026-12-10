@@ -64,7 +64,7 @@ def find_anchor(materials: list[LocalMaterial]) -> Anchor | None:
             if not isinstance(payload, dict):
                 raise TypeError("YAML 根节点必须是对象。")
             return Anchor.model_validate(payload)
-        except (yaml.YAMLError, ValidationError, ValueError) as error:
+        except (yaml.YAMLError, ValidationError, TypeError) as error:
             raise AnalysisError("anchor_invalid", f"本地 Anchor Card {material.name} 无法验证：{error}") from None
     return None
 
