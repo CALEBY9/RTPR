@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -211,6 +213,36 @@ def digest(
             typer.echo(text, nl=False)
     except (ValueError, OSError) as error:
         _fail(str(error))
+
+
+
+@app.command()
+def web(
+    host: Annotated[str, typer.Option(help="Local web host. Only loopback addresses are allowed.")]="127.0.0.1",
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Local web port.")]=8765,
+    research_root: Annotated[Path | None, typer.Option(help="Optional local research directory exposed to this local web app.")]=None,
+) -> None:
+    """Start the local RTPR research-analysis workbench."""
+    if host != "localhost":
+        try:
+            if not ipaddress.ip_address(host).is_loopback:
+                _fail("For safety, the RTPR web workbench only binds to localhost/loopback.")
+        except ValueError:
+            _fail("Host must be localhost or a loopback IP address.")
+    if research_root is not None:
+        root = research_root.expanduser().resolve()
+        if not root.is_dir():
+            _fail(f"Research root is not an accessible directory: {root}")
+        os.environ["RTPR_RESEARCH_ROOT"] = str(root)
+    try:
+        import uvicorn
+    except ImportError:
+        _fail('Install the web extra first: pip install ".[web]"')
+    from .webapp.main import app as web_app
+
+    typer.echo(f"RTPR workbench: http://{host}:{port}")
+    typer.echo("Only this local machine can access the web server.")
+    uvicorn.run(web_app, host=host, port=port, reload=False)
 
 
 def main() -> None:

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RTPR 研究分析工作台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">R</div>
+    <div>
+      <div class="brand-title">RTPR Research Workbench</div>
+      <div class="brand-subtitle">项目驱动的文献分析与科研经验迁移</div>
+    </div>
+    <span class="local-badge">本机运行</span>
+  </header>
+
+  <main class="layout">
+    <section class="intro">
+      <p class="eyebrow">RESEARCH INTELLIGENCE</p>
+      <h1>让新论文回答当前研究真正关心的问题</h1>
+      <p>输入自然语言指令，选择待分析论文和本地研究材料。RTPR 将核验 GitHub 项目能力，运行文献分诊，并比较创新性、数据、方法和可迁移经验。</p>
+    </section>
+
+    <section class="panel">
+      <form id="analysis-form">
+        <label class="field-label" for="instruction">研究分析指令</label>
+        <textarea id="instruction" name="instruction" rows="3" required placeholder="调用 https://github.com/CALEBY9/RTPR，分析 LitMOF: An LLM Multi-Agent for Literature-Validated Metal-Organic Frameworks Database Correction and Expansion 对我们研究的有用内容"></textarea>
+        <p class="hint">系统会解析 GitHub 仓库地址和分析对象。一次只指定一个仓库和一个明确的分析对象。</p>
+
+        <div class="field-grid">
+          <div class="upload-card target-card">
+            <label class="field-label" for="target-pdf">待分析论文 PDF <span class="required">必需</span></label>
+            <input id="target-pdf" type="file" accept="application/pdf,.pdf" required>
+            <p class="hint">请上传目标论文原始 PDF。仅输入标题或 DOI 不足以完成原文证据核验。</p>
+            <div id="target-file-name" class="file-summary">尚未选择论文</div>
+          </div>
+
+          <div class="upload-card">
+            <label class="field-label" for="anchor-file">Anchor Card YAML <span class="optional">可选</span></label>
+            <input id="anchor-file" type="file" accept=".yaml,.yml,text/yaml">
+            <p class="hint">如未提供，RTPR 会尝试从本地研究材料生成草稿，自动分流会标记为待确认。</p>
+            <div id="anchor-file-name" class="file-summary">未提供 Anchor Card</div>
+          </div>
+        </div>
+
+        <div class="upload-card">
+          <label class="field-label" for="local-files">本地研究材料 <span class="required">至少一份</span></label>
+          <input id="local-files" type="file" multiple accept=".pdf,.docx,.xlsx,.txt,.md,.markdown,.rst,.tex,.bib,.csv,.tsv,.yaml,.yml,.json,.py,.r,.qmd,.ipynb">
+          <p class="hint">可选择手稿、研究方案、项目申请书、数据字典、方法说明、代码或分析记录。文件只在本次请求中处理。</p>
+          <div id="local-file-list" class="file-summary">尚未选择本地材料</div>
+          <label class="directory-picker" for="folder-files">
+            <span>选择整个研究文件夹</span>
+            <input id="folder-files" type="file" webkitdirectory directory multiple>
+          </label>
+        </div>
+
+        <section id="server-files-section" class="server-files hidden">
+          <div class="section-row">
+            <div>
+              <h3>已配置的本机研究目录</h3>
+              <p class="hint">只列出 RTPR 启动时配置的研究根目录内文件。</p>
+            </div>
+            <button type="button" id="refresh-local-files" class="button secondary small">刷新目录</button>
+          </div>
+          <div id="server-file-list" class="server-file-list"></div>
+        </section>
+
+        <div class="privacy-note">
+          <strong>文件访问与隐私</strong>
+          <p>网页只能读取你主动选择或上传的文件。服务器目录访问仅限启动时配置的 RTPR_RESEARCH_ROOT。默认 Web 服务仅绑定 localhost。不会执行任意 GitHub 仓库代码。</p>
+        </div>
+
+        <div class="submit-row">
+          <div id="form-status" class="status-text">准备就绪</div>
+          <button id="submit-button" class="button primary" type="submit">调用 RTPR 开始分析</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="error-panel" class="error-panel hidden" role="alert">
+      <strong id="error-title">分析未能启动</strong>
+      <p id="error-message"></p>
+      <code id="error-code"></code>
+    </section>
+
+    <section id="result-panel" class="result-panel hidden">
+      <div class="result-heading">
+        <div>
+          <p class="eyebrow">ANALYSIS RESULT</p>
+          <h2 id="result-title">研究对比结果</h2>
+          <p id="result-subtitle" class="hint"></p>
+        </div>
+        <div class="download-actions">
+          <button id="download-anchor" class="button secondary" type="button">导出 Anchor Card 草稿</button>
+          <button id="download-report" class="button secondary" type="button">导出 Markdown 报告</button>
+        </div>
+      </div>
+      <div id="result-status" class="result-status"></div>
+      <div id="repo-card" class="repo-card"></div>
+      <div id="triage-card" class="triage-card"></div>
+      <div id="anchor-card" class="anchor-card"></div>
+      <div class="comparison-grid">
+        <article id="innovation-card" class="comparison-card"></article>
+        <article id="data-card" class="comparison-card"></article>
+        <article id="methods-card" class="comparison-card"></article>
+      </div>
+      <section class="insights-section">
+        <h3>值得借鉴的具体经验</h3>
+        <div id="insights-list"></div>
+      </section>
+      <section class="uncertainty-section">
+        <h3>不确定性与核验情况</h3>
+        <div id="evidence-card"></div>
+        <ul id="uncertainty-list"></ul>
+      </section>
+      <details class="full-report">
+        <summary>查看完整 Markdown 分析报告</summary>
+        <pre id="markdown-report"></pre>
+      </details>
+    </section>
+
+    <footer>
+      RTPR · Researcher-led decisions · Evidence-grounded recommendations
+    </footer>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
