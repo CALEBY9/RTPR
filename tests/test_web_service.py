@@ -317,7 +317,7 @@ def test_analysis_rejects_non_github_repository_url(tmp_path):
 
 def test_mismatched_uploaded_pdf_suppresses_borrowing_conclusions(tmp_path):
     result = make_service().analyze(
-        instruction="调用 https://github.com/CALEBY9/RTPR，分析 An Unrelated Paper Title 对我们研究的借鉴价值",
+        instruction="调用 https://github.com/CALEBY9/RTPR，分析 A Completely Unrelated Remote Sensing Paper Title 2026 对我们研究的借鉴价值",
         target_pdf_name="Spatial holdout.pdf",
         target_pdf=make_target_pdf(tmp_path),
         local_items=[("current_project.md", local_project_text())],

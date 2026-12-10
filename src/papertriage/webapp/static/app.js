@@ -70,6 +70,18 @@ function renderDimension(elementId, title, dimension) {
   element.appendChild(node("h4", "", "差异与项目意义"));
   element.appendChild(node("p", "", dimension.difference));
   element.appendChild(node("p", "implication", dimension.project_implication));
+  for (const evidence of dimension.paper_evidence || []) {
+    const item = node("div", "evidence-item");
+    item.appendChild(node("p", "evidence-quote", "“" + evidence.verbatim_quote + "”"));
+    item.appendChild(node("small", "evidence-source", "论文 PDF 第 " + evidence.pdf_page + " 页 · " + (evidence.locator_detail || evidence.evidence_type)));
+    element.appendChild(item);
+  }
+  for (const evidence of dimension.local_evidence || []) {
+    const item = node("div", "evidence-item");
+    item.appendChild(node("p", "evidence-quote", "“" + evidence.quote + "”"));
+    item.appendChild(node("small", "evidence-source", evidence.source_name + " · " + evidence.locator));
+    element.appendChild(item);
+  }
 }
 
 function renderInsight(insight, index) {
@@ -97,6 +109,18 @@ function renderInsight(insight, index) {
   }
   card.appendChild(node("p", "", "最小验证：" + insight.minimum_validation));
   card.appendChild(node("p", "success-criteria", "成功判据：" + insight.success_criteria));
+  for (const evidence of insight.paper_evidence || []) {
+    const item = node("div", "evidence-item");
+    item.appendChild(node("p", "evidence-quote", "“" + evidence.verbatim_quote + "”"));
+    item.appendChild(node("small", "evidence-source", "论文 PDF 第 " + evidence.pdf_page + " 页"));
+    card.appendChild(item);
+  }
+  for (const evidence of insight.local_evidence || []) {
+    const item = node("div", "evidence-item");
+    item.appendChild(node("p", "evidence-quote", "“" + evidence.quote + "”"));
+    item.appendChild(node("small", "evidence-source", evidence.source_name + " · " + evidence.locator));
+    card.appendChild(item);
+  }
   return card;
 }
 
@@ -156,6 +180,15 @@ function renderResult(data) {
     gapList.appendChild(node("li", "", gap.id + " · " + gap.description));
   }
   anchorCard.appendChild(gapList);
+  anchorCard.appendChild(node("h4", "", "开放决策"));
+  const decisionList = node("ul", "");
+  for (const decision of data.anchor.open_decisions || []) {
+    decisionList.appendChild(node("li", "", decision.id + " · " + decision.description));
+  }
+  if (!(data.anchor.open_decisions || []).length) {
+    decisionList.appendChild(node("li", "", "当前 Anchor Card 未记录开放决策。"));
+  }
+  anchorCard.appendChild(decisionList);
 
   const comparison = data.comparison;
   renderDimension("innovation-card", "创新性与研究贡献", comparison.innovation);

@@ -181,11 +181,15 @@ def target_pdf_identity(target: str, source: Source) -> str:
     if normalized_target and normalized_target in haystack:
         return "matched"
     tokens = set(re.findall(r"[a-z0-9]+|[\u3400-\u9fff]{2,}", normalized_target))
-    if not tokens:
+    if len(tokens) < 3:
         return "not_verifiable"
     source_tokens = set(re.findall(r"[a-z0-9]+|[\u3400-\u9fff]{2,}", haystack))
     overlap = len(tokens & source_tokens) / len(tokens)
-    return "matched" if overlap >= 0.3 else "mismatch"
+    if overlap >= 0.5:
+        return "matched"
+    if len(tokens) >= 5 and overlap < 0.2:
+        return "mismatch"
+    return "not_verifiable"
 
 
 def suppress_unmatched_comparison(comparison: ResearchComparison) -> ResearchComparison:

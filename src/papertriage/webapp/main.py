@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -93,12 +93,30 @@ def create_app(service_factory=None) -> FastAPI:
 
     @application.post("/api/analyze")
     async def analyze(
+        request: Request,
         instruction: str = Form(...),
         target_pdf: UploadFile | None = File(default=None),  # noqa: B008
         local_files: list[UploadFile] | None = File(default=None),  # noqa: B008
         anchor_file: UploadFile | None = File(default=None),  # noqa: B008
         local_paths: str = Form(default="[]"),
     ):
+        origin = request.headers.get("origin")
+        if origin:
+            from urllib.parse import urlsplit
+
+            parsed_origin = urlsplit(origin)
+            allowed_hosts = {"localhost", "127.0.0.1", "::1"}
+            if (
+                parsed_origin.scheme != "http"
+                or parsed_origin.hostname not in allowed_hosts
+                or parsed_origin.netloc.casefold() != request.headers.get("host", "").casefold()
+            ):
+                raise AnalysisError(
+                    "cross_origin_request_blocked",
+                    "跨站请求被拒绝。请从本机 RTPR 页面发起分析请求。",
+                    403,
+                )
+
         target_name = target_pdf.filename if target_pdf else None
         target_bytes = await read_limited(target_pdf, 25 * 1024 * 1024, "待分析论文") if target_pdf else None
         if target_pdf and not (target_pdf.filename or "").lower().endswith(".pdf"):
@@ -130,7 +148,7 @@ def create_app(service_factory=None) -> FastAPI:
         if not isinstance(selected_paths, list) or any(not isinstance(path, str) for path in selected_paths):
             raise AnalysisError("local_paths_invalid", "本地研究文件路径列表格式错误。", 422)
 
-        if len(uploaded_items) + len(selected_paths) > 40:
+        if len(uploaded_items) + len(selected_paths) + int(anchor_file is not None) > 40:
             raise AnalysisError("too_many_local_files", "一次最多接入 40 个本地研究文件（包括 Anchor Card）。", 413)
 
         root_value = os.getenv("RTPR_RESEARCH_ROOT")

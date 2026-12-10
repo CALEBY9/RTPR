@@ -61,7 +61,7 @@ Exact quote location does not prove semantic support, scientific validity or tra
 
 ## Privacy
 
-Browser uploads are request-scoped. Server-side local access is restricted to RTPR_RESEARCH_ROOT. The web server binds only to localhost/loopback. Paper and local excerpts are sent to the configured model endpoint; use a local model for confidential materials.
+Browser uploads are request-scoped. Server-side local access is restricted to RTPR_RESEARCH_ROOT. The web server binds only to localhost/loopback and rejects cross-origin analysis requests. Paper and local excerpts are sent to the configured model endpoint; use a local model for confidential materials.
 
 ## Tests
 

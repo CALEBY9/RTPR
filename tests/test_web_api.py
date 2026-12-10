@@ -96,3 +96,21 @@ def test_analyze_endpoint_rejects_too_many_uploaded_files():
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "too_many_local_files"
     assert not service.called
+
+
+
+def test_analyze_endpoint_rejects_cross_origin_request():
+    service = StubService()
+    client = TestClient(create_app(service_factory=lambda: service))
+    response = client.post(
+        "/api/analyze",
+        headers={"Origin": "https://evil.example"},
+        data={
+            "instruction": "调用 https://github.com/CALEBY9/RTPR，分析 LitMOF",
+            "local_paths": "[]",
+        },
+        files=[("target_pdf", ("paper.pdf", b"%PDF-1.4 fake", "application/pdf"))],
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "cross_origin_request_blocked"
+    assert not service.called
