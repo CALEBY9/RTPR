@@ -86,7 +86,7 @@ def test_context_coverage_flags_truncation():
 
 
 def test_material_marks_parser_excerpt_limit_as_possible_truncation():
-    content = ("line\\n" * (35 * 41)).encode("utf-8")
+    content = ("line\n" * (35 * 41)).encode("utf-8")
     material = load_material("long-project.md", content)
     assert material.possibly_truncated is True
 
@@ -97,6 +97,7 @@ def test_local_evidence_must_be_present_in_model_context_not_only_source_file():
     excerpt = material.excerpts[0]
     payload = [{
         "source_id": material.source_id,
+        "name": "project.md",
         "excerpts": [{
             "locator": excerpt.locator,
             "text": "Visible evidence.",
