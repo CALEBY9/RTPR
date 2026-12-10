@@ -172,6 +172,45 @@ def validate_comparison_evidence(comparison, source, paper_context, local_docume
     }
 
 
+
+def downgrade_absence_claims(comparison, paper_context, local_coverage):
+    updates = {}
+    reasons = []
+    paper_partial = bool(paper_context.get("context_is_partial"))
+    local_partial = bool(
+        local_coverage.get("context_truncated")
+        or local_coverage.get("source_extraction_truncated")
+    )
+    for name in ("innovation", "data", "methods"):
+        dimension = getattr(comparison, name)
+        changes = {}
+        if paper_partial and dimension.status == "not_reported_in_paper":
+            changes.update({
+                "status": "insufficient_evidence",
+                "paper_summary": "论文输入上下文不完整，当前片段不足以判断该内容是否在全文中报告。",
+                "difference": "由于论文上下文被截断，暂不能确认论文是否报告该内容。",
+                "project_implication": "请检查论文全文或补充相关章节后再比较。",
+            })
+            reasons.append("论文上下文被截断，已撤回基于未报告判断的结论。")
+        if local_partial and dimension.status == "not_in_local_material":
+            changes.update({
+                "status": "insufficient_evidence",
+                "project_summary": "本地研究材料输入不完整，当前片段不足以判断项目是否包含该内容。",
+                "difference": "由于本地材料被截断，暂不能确认项目是否已有该内容。",
+                "project_implication": "请补充相关手稿、方案、数据字典或方法文件后再比较。",
+            })
+            reasons.append("本地研究材料被截断，已撤回基于材料缺失判断的结论。")
+        if changes:
+            updates[name] = dimension.model_copy(update=changes)
+    if not updates:
+        return comparison, []
+    uncertainties = list(comparison.uncertainties)
+    for reason in dict.fromkeys(reasons):
+        uncertainties.append(reason)
+    updates["uncertainties"] = uncertainties
+    return comparison.model_copy(update=updates), list(dict.fromkeys(reasons))
+
+
 def target_pdf_identity(target: str, source: Source) -> str:
     if re.search(r"(?:doi\s*:\s*|https?://)", target, re.IGNORECASE):
         return "not_verifiable"
@@ -506,6 +545,10 @@ class AnalysisService:
         comparison, target_validation = validate_insight_targets(comparison, anchor)
         if target_validation["rejected_insights"]:
             warnings.append("部分借鉴建议无法对应到 Anchor Card 中已定义的缺口或开放决策，已移除。")
+        comparison, absence_warnings = downgrade_absence_claims(
+            comparison, paper_context, local_coverage
+        )
+        warnings.extend(absence_warnings)
         comparison, evidence_validation = validate_comparison_evidence(
             comparison, source, paper_context, local_documents
         )

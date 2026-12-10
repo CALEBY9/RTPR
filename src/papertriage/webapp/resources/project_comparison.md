@@ -52,3 +52,6 @@ The final recommendation must be one of adopt, adapt, test_first, cite, defer, n
 Every borrowable insight must reference at least one exact target_gap_ids or target_decision_ids value copied from the supplied Anchor Card. Never invent an ID. A placeholder vulnerability marked "未明确研究缺口", "需研究者确认", or "不得用于自动分流" is not a valid target. If no confirmed gap or open decision can be matched, do not produce a borrowable insight.
 
 The payload includes local_material_coverage. If context_truncated or source_extraction_truncated is true, do not claim that an innovation, dataset, method, variable, or project contribution is absent merely because it does not appear in the excerpts. Use insufficient_evidence or an explicit uncertainty.
+
+
+The paper payload contains context_is_partial. If it is true, do not claim that the paper does not report a method, variable, dataset, validation procedure or result based only on the supplied excerpts. Use insufficient_evidence and state that the full paper needs checking.

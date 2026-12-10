@@ -372,3 +372,42 @@ def test_pdf_filename_alone_cannot_confirm_analysis_target(tmp_path):
 
     source = read_source(path)
     assert target_pdf_identity("Spatial holdout", source) != "matched"
+
+
+
+def test_partial_source_context_downgrades_absence_claims():
+    from papertriage.webapp.service import downgrade_absence_claims
+
+    absent_from_project = DimensionComparison(
+        status="not_in_local_material",
+        paper_summary="论文描述了该方法。",
+        project_summary="本地材料未提及该方法。",
+        difference="项目可能没有采用该方法。",
+        project_implication="需要进一步核对。",
+    )
+    absent_from_paper = DimensionComparison(
+        status="not_reported_in_paper",
+        paper_summary="论文未报告该指标。",
+        project_summary="项目包含该指标。",
+        difference="无法比较。",
+        project_implication="需要检查论文全文。",
+    )
+    comparison = ResearchComparison(
+        analysis_target="A research method",
+        executive_summary="仅用于测试证据截断处理。",
+        innovation=absent_from_project,
+        data=absent_from_paper,
+        methods=absent_from_project,
+        borrowable_insights=[],
+        overall_recommendation="insufficient_evidence",
+        recommendation_rationale="证据不足。",
+    )
+    checked, reasons = downgrade_absence_claims(
+        comparison,
+        paper_context={"context_is_partial": True},
+        local_coverage={"context_truncated": True, "source_extraction_truncated": False},
+    )
+    assert checked.innovation.status == "insufficient_evidence"
+    assert checked.data.status == "insufficient_evidence"
+    assert checked.methods.status == "insufficient_evidence"
+    assert len(reasons) == 2
